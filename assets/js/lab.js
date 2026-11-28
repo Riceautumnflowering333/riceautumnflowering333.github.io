@@ -602,7 +602,6 @@
   const ABOUT_SECTIONS = [
     { key: 'about_intro', label: '연구실 소개' },
     { key: 'about_research', label: '연구 분야' },
-    { key: 'about_pi', label: '책임교수' },
     { key: 'about_join', label: '함께할 연구원 모집' },
   ];
   pages.about = async function () {
