@@ -335,3 +335,7 @@ body.modal-open { overflow: hidden; }
 .equip-cat { margin-top: 18px; }
 .equip-cat-title { font-size: .98rem; margin: 0 0 10px; color: var(--ink-2); }
 .brand-logo { height: 42px; }
+.member-pubs ul { list-style: none; padding-left: 0; }
+.member-pubs .kind { display: inline-block; font-size: .68rem; font-weight: 600; padding: 0 6px; margin-right: 6px; border-radius: 4px; vertical-align: 1px; }
+.member-pubs .kind.jour { background: #e8f0fe; color: #1a56c4; }
+.member-pubs .kind.conf { background: #e5f6ec; color: #17803d; }

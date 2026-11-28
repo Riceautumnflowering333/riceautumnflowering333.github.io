@@ -435,14 +435,17 @@
     if (m.email) links.push(`<a href="mailto:${esc(m.email)}">${esc(m.email)}</a>`);
     if (safeUrl(m.homepage)) links.push(`<a href="${esc(safeUrl(m.homepage))}" target="_blank" rel="noopener">홈페이지</a>`);
     const editable = Auth.admin() || (Auth.approved() && m.user_id === Auth.uid());
+    const n = wide ? 6 : 3;
+    const kind = (p) => (p.pub_type === 'conference' ? `학회${p.presentation ? '·' + p.presentation : ''}` : '저널');
     const pubsHTML = myPubs.length ? `<div class="member-pubs">
-        <div class="member-pubs-head">관련 논문 <span class="count">${myPubs.length}</span></div>
-        <ul>${myPubs.slice(0, wide ? 6 : 3).map((p) => {
+        <div class="member-pubs-head">최근 연구 실적 <span class="count">${myPubs.length}</span></div>
+        <ul>${myPubs.slice(0, n).map((p) => {
           const u = safeUrl(p.url) || (p.doi ? 'https://doi.org/' + p.doi : '');
-          const t = esc(p.title) + (p.year ? ` <span class="muted">(${esc(p.year)})</span>` : '');
-          return `<li>${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${t}</a>` : t}</li>`;
+          const when = p.pub_type === 'conference' && p.event_date ? String(p.event_date).slice(0, 7).replace('-', '.') : (p.year || '');
+          const t = esc(p.title) + (when ? ` <span class="muted">(${esc(when)})</span>` : '');
+          return `<li><span class="kind ${p.pub_type === 'conference' ? 'conf' : 'jour'}">${esc(kind(p))}</span>${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${t}</a>` : t}</li>`;
         }).join('')}</ul>
-        <a class="more small" href="${link('/publications/')}?member=${esc(m.slug)}">${myPubs.length > (wide ? 6 : 3) ? `전체 ${myPubs.length}편 보기 →` : '논문 페이지에서 보기 →'}</a>
+        <a class="more small" href="${link('/publications/')}?member=${esc(m.slug)}">${myPubs.length > n ? `전체 ${myPubs.length}건 보기 →` : '연구 실적 페이지에서 보기 →'}</a>
       </div>` : '';
     return `<article class="card member${wide ? ' member-wide' : ''}${m.visible === false ? ' is-hidden' : ''}" id="${esc(m.slug)}">
       <div class="member-photo"><img src="${esc(imgUrl(m.photo_url) || PLACEHOLDER)}" alt="${esc(m.name)}" loading="lazy"></div>
