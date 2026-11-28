@@ -422,3 +422,13 @@ details.news-item[data-empty] > summary { cursor: default; }
 .research-card .prose li { margin: 3px 0; }
 @media (max-width: 760px) { .research-cards { grid-template-columns: 1fr; } }
 .research-card .prose { padding: 0; margin: 0; border: 0; background: none; box-shadow: none; }
+/* 소개 페이지 글꼴 정리: 본문 크기·줄간격 통일, 첫 문단 강조, 소제목은 왼쪽 선 */
+.about-section .prose { font-size: 1rem; line-height: 1.85; color: var(--ink-2); }
+.about-section .prose p { margin: 0 0 14px; }
+#about_intro .prose > p:first-child { font-size: 1.08rem; font-weight: 600; color: var(--ink); line-height: 1.75; }
+.about-section .prose h3 { font-size: .98rem; font-weight: 700; color: var(--ink); margin: 26px 0 10px; padding-left: 10px; border-left: 3px solid var(--accent); line-height: 1.3; }
+.about-section .prose ul { margin: 0 0 6px; padding-left: 18px; }
+.about-section .prose li { margin: 4px 0; }
+@media (min-width: 760px) { #about_intro .prose ul { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 32px; } }
+.research-card h3 { font-size: 1.02rem; font-weight: 700; color: var(--ink); }
+.research-card .prose { line-height: 1.7; }
