@@ -383,3 +383,5 @@ details.news-item[data-empty] > summary { cursor: default; }
   details.news-item > summary { flex-wrap: wrap; gap: 6px 8px; }
   .news-title { flex-basis: 100%; order: 3; }
 }
+.thesis-tools { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 12px 14px; margin: 12px 0 4px; background: var(--bg-2); border-radius: 10px; font-size: .9rem; }
+.thesis-tools .help { flex-basis: 100%; margin: 0; }

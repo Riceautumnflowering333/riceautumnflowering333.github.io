@@ -923,7 +923,7 @@
       <div class="tabs pub-tabs">
         ${Object.keys(PUB_TYPES).filter((k) => k !== 'patent' || groups[k].length || k === tab).map((k) => `<button class="tab${tab === k ? ' active' : ''}" data-tab="${k}">${TAB_LABEL[k]} <span class="tab-count">${groups[k].length}</span></button>`).join('')}
       </div>
-      ${Object.keys(PUB_TYPES).map((k) => `<div data-pane="${k}"${tab === k ? '' : ' hidden'}>${byYear(groups[k], k)}</div>`).join('')}`;
+      ${Object.keys(PUB_TYPES).map((k) => `<div data-pane="${k}"${tab === k ? '' : ' hidden'}>${k === 'thesis' && Auth.approved() ? thesisTools(members) : ''}${byYear(groups[k], k)}</div>`).join('')}`;
     $$('.pub-tabs .tab', root).forEach((b) => b.addEventListener('click', () => {
       $$('.pub-tabs .tab', root).forEach((x) => x.classList.toggle('active', x === b));
       $$('[data-pane]', root).forEach((pn) => { pn.hidden = pn.dataset.pane !== b.dataset.tab; });
@@ -940,7 +940,72 @@
       }, { pub_type: PUB_TYPES[(cur && cur.tab) || 'journal'] });
     });
     $$('[data-edit-pub]', root).forEach((b) => b.addEventListener('click', () => pubModal(pubs.find((p) => p.id === b.dataset.editPub), members, reload)));
+    const libInput = $('[data-lib-import]', root);
+    if (libInput) libInput.addEventListener('change', async () => {
+      const file = libInput.files[0]; libInput.value = '';
+      if (!file) return;
+      if (file.size > 2 * 1024 * 1024) { toast('파일이 너무 큽니다.', 'err'); return; }
+      try {
+        const n = await importLibraryTheses(await file.text(), pubsAll, members);
+        toast(n.added ? `학위논문 ${n.added}편을 추가했습니다.${n.skipped ? ` (이미 있는 ${n.skipped}편은 건너뜀)` : ''}` : `새로 추가할 학위논문이 없습니다.${n.skipped ? ` (이미 있는 ${n.skipped}편)` : ''}`, n.added ? 'ok' : '');
+        if (n.added) { const u = new URL(location.href); u.searchParams.set('type', 'thesis'); history.replaceState(null, '', u); reload(); }
+      } catch (e) { toast(errMsg(e), 'err'); }
+    });
   };
+
+  // ---- 경희대 도서관 학위논문: 사람이 도서관에서 검색 → EndNote/RefWorks로 내보낸 파일을 올리면 한꺼번에 등록
+  function thesisTools(members) {
+    const profs = members.filter((m) => m.position === '교수' && m.visible !== false).map((m) => m.name);
+    const links = (profs.length ? profs : ['']).filter(Boolean).map((n) => `<a href="https://lib.khu.ac.kr/search/tot/result?st=KWRD&si=TOTAL&q=${encodeURIComponent('지도교수: ' + n)}" target="_blank" rel="noopener">경희대 도서관에서 '${esc(n)}' 지도 학위논문 찾기 ↗</a>`).join(' · ');
+    return `<div class="thesis-tools">${links}
+      <label class="btn btn-sm btn-ghost">내보낸 파일 불러오기<input type="file" accept=".ris,.enw,.txt,.nbib" data-lib-import hidden></label>
+      <p class="help">도서관 검색 결과에서 전체 선택 → 내보내기 → EndNote(또는 RefWorks)로 받은 파일을 올리면, 없는 학위논문만 골라 한꺼번에 등록합니다.</p></div>`;
+  }
+
+  function parseCitations(text) {
+    const recs = []; let cur = null;
+    const push = () => { if (cur && Object.keys(cur).length) recs.push(cur); cur = null; };
+    String(text).replace(/\r/g, '').split('\n').forEach((line) => {
+      let m = line.match(/^([A-Z][A-Z0-9])\s{1,2}-\s?(.*)$/);           // RIS
+      if (m) { if (m[1] === 'TY') { push(); cur = {}; } if (m[1] === 'ER') { push(); return; } }
+      else if ((m = line.match(/^%(\S)\s(.*)$/))) { if (m[1] === '0') { push(); cur = {}; } } // EndNote
+      else if ((m = line.match(/^([A-Z0-9]{2})\s(.*)$/))) { if (m[1] === 'RT') { push(); cur = {}; } } // RefWorks
+      else { if (!line.trim() && cur && cur._tagged) push(); return; }
+      cur = cur || {}; cur._tagged = true;
+      (cur[m[1]] = cur[m[1]] || []).push(m[2].trim());
+    });
+    push();
+    return recs.map((r) => {
+      const g = (...ks) => ks.map((k) => (r[k] || [])).flat().filter(Boolean);
+      const all = Object.values(r).flat().join(' ');
+      const title = (g('TI', 'T1', 'T', 'BT')[0] || '').replace(/\s*\[전자자료\]\s*/g, ' ').replace(/\s*\/\s*[^/]*저\.?$/, '').trim();
+      const year = ((g('PY', 'Y1', 'DA', 'D', 'YR').join(' ').match(/(19|20)\d{2}/) || [])[0]) || ((all.match(/(19|20)\d{2}/) || [])[0]);
+      return { title, authors: g('AU', 'A1', 'A', 'A2').filter((a) => !/지도/.test(a)), year: year ? parseInt(year, 10) : null,
+        thesis: /THES|Thesis|학위논문/i.test(g('TY', '0', 'RT').join(' ') + ' ' + all),
+        degree: /박사|doctor|ph\.?\s?d/i.test(all) ? 'doctoral' : /석사|master/i.test(all) ? 'master' : '',
+        url: (g('UR', 'U', 'LK', 'L2').find((u) => /^https:\/\//.test(u)) || '') };
+    }).filter((x) => x.title && x.thesis);
+  }
+
+  async function importLibraryTheses(text, existing, members) {
+    const items = parseCitations(text);
+    if (!items.length) throw new Error('학위논문을 찾지 못했습니다. 도서관에서 EndNote 또는 RefWorks 형식으로 내보낸 파일인지 확인해 주세요.');
+    const key = (t) => String(t || '').toLowerCase().replace(/[^0-9a-z가-힣]/g, '');
+    const have = new Set(existing.map((p) => key(p.title)));
+    const findM = (n) => members.find((m) => m.name === n || (m.name_en && key(m.name_en) === key(n)));
+    let added = 0, skipped = 0;
+    for (const it of items) {
+      if (have.has(key(it.title))) { skipped++; continue; }
+      const people = it.authors.map((a) => a.replace(/,\s*$/, '').trim()).filter(Boolean);
+      const ms = people.map(findM).filter(Boolean);
+      const row = { pub_type: 'thesis', degree: it.degree, title: it.title.slice(0, 500), venue: 'Kyung Hee University', year: it.year,
+        authors: people.map((a) => { const m = findM(a); return m && m.name_en ? m.name_en : a; }).join(', ') || '-',
+        url: it.url, member_ids: ms.map((m) => m.id) };
+      const r = await sb.from('publications').insert(row);
+      if (r.error) { if (/duplicate|unique/i.test(r.error.message || '')) skipped++; else throw r.error; } else { added++; have.add(key(it.title)); }
+    }
+    return { added, skipped };
+  }
 
   // 소식 -------------------------------------------------------------
   pages.news = async function () {
