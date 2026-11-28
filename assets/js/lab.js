@@ -738,7 +738,7 @@
     };
     root.innerHTML = notConfiguredNote() + `<div class="page-head"><h1>논문</h1><div class="page-actions">` +
       (Auth.approved() ? `<button class="btn btn-primary" data-add-pub>논문 등록</button>` : '') + `</div></div>
-      ${focus ? `<p class="notice">${esc(focus.name)}의 논문만 보는 중입니다. <a href="${link('/publications/')}">연구실 전체 보기 →</a></p>` : '<p class="hint">연구실의 연구 성과를 연도별로 정리했습니다. 구성원의 ORCID로 매주 자동 업데이트됩니다.</p>'}
+      ${focus ? `<p class="notice">${esc(focus.name)}의 논문만 보는 중입니다. <a href="${link('/publications/')}">연구실 전체 보기 →</a></p>` : ''}
       <div class="tabs pub-tabs">
         <button class="tab${tab === 'journal' ? ' active' : ''}" data-tab="journal">저널 논문 <span class="tab-count">${groups.journal.length}</span></button>
         <button class="tab${tab === 'conference' ? ' active' : ''}" data-tab="conference">학회 발표 <span class="tab-count">${groups.conference.length}</span></button>
