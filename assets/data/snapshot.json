@@ -1,1 +1,496 @@
-{"equipment": [], "gallery": [], "members": [], "publications": [], "site_pages": []}
+{
+ "equipment": [],
+ "gallery": [],
+ "members": [
+  {
+   "bio": "",
+   "created_at": "2026-11-28T03:04:59.314551+00:00",
+   "current_position": "",
+   "degree": "",
+   "education": "",
+   "email": "jwang@khu.ac.kr",
+   "grad_year": "",
+   "homepage": "",
+   "id": "20052a2c-f370-44f6-a7bd-31a82c5c342d",
+   "joined": "",
+   "name": "왕준식",
+   "name_en": "Junsig Wang",
+   "orcid": "0000-0002-7025-1812",
+   "photo_url": "",
+   "position": "교수",
+   "pub_from": null,
+   "pub_until": null,
+   "research": "운동역학, 정형외과 바이오메카닉스",
+   "scholar_url": "https://scholar.google.com/citations?user=Xls0t9QAAAAJ",
+   "semantic_scholar": "2110181390",
+   "slug": "m-2aae5ff3",
+   "sort_order": 1,
+   "thesis": "",
+   "updated_at": "2026-11-28T03:04:59.314551+00:00",
+   "visible": true
+  },
+  {
+   "bio": "",
+   "created_at": "2026-11-28T02:59:02.683208+00:00",
+   "current_position": "",
+   "degree": "",
+   "education": "",
+   "email": "qkrwngh10@khu.ac.kr",
+   "grad_year": "",
+   "homepage": "",
+   "id": "52b9ee04-3209-465a-935e-0dd50e4b152c",
+   "joined": "",
+   "name": "박주호",
+   "name_en": "",
+   "orcid": "0009-0002-2137-336X",
+   "photo_url": "",
+   "position": "석사과정",
+   "pub_from": null,
+   "pub_until": null,
+   "research": "",
+   "scholar_url": "",
+   "semantic_scholar": "",
+   "slug": "m-2d0fa795",
+   "sort_order": 100,
+   "thesis": "",
+   "updated_at": "2026-11-28T03:00:10.977169+00:00",
+   "visible": true
+  }
+ ],
+ "publications": [
+  {
+   "authors": "",
+   "created_at": "2026-11-28T03:11:54.648198+00:00",
+   "doi": "10.3390/healthcare12232447",
+   "hidden": false,
+   "id": "045591bb-8ab2-4a35-a2e0-dd41fcadc403",
+   "key": "doi:10.3390/healthcare12232447",
+   "member_ids": [
+    "20052a2c-f370-44f6-a7bd-31a82c5c342d"
+   ],
+   "source": "auto",
+   "title": "Effect of Reformer Spring Resistance Modifications on Core Muscle Activity During Basic Core Muscle Exercises",
+   "updated_at": "2026-11-28T03:11:54.648198+00:00",
+   "url": "https://doi.org/10.3390/healthcare12232447",
+   "venue": "Healthcare",
+   "year": 2024
+  },
+  {
+   "authors": "Bairan Li, Junsig Wang, Chao-Yin Wu, Zhe Hu, Jiaying Li, Sang-Cheul Nam, Ze Zhang, Jae-Kyun Ryu, Young-Sun Kim",
+   "created_at": "2026-11-28T03:11:55.582734+00:00",
+   "doi": "10.3390/ijerph20021176",
+   "hidden": false,
+   "id": "6bde53f8-39b9-47f7-97e5-ed9910c1ea4a",
+   "key": "doi:10.3390/ijerph20021176",
+   "member_ids": [
+    "20052a2c-f370-44f6-a7bd-31a82c5c342d"
+   ],
+   "source": "auto",
+   "title": "Effects of Ground Slopes on Erector Spinae Muscle Activities and Characteristics of Golf Swing",
+   "updated_at": "2026-11-28T03:11:55.582734+00:00",
+   "url": "https://doi.org/10.3390/ijerph20021176",
+   "venue": "International Journal of Environmental Research and Public Health",
+   "year": 2023
+  },
+  {
+   "authors": "S. Lynn, Junsig Wang, Abigail C. Schmitt, C. L. Barnes",
+   "created_at": "2026-11-28T03:12:00.703068+00:00",
+   "doi": "10.52082/jssm.2023.382",
+   "hidden": false,
+   "id": "a764b13f-0b8d-41e0-8b6d-cfa412597a7d",
+   "key": "doi:10.52082/jssm.2023.382",
+   "member_ids": [
+    "20052a2c-f370-44f6-a7bd-31a82c5c342d"
+   ],
+   "source": "auto",
+   "title": "Lower Body Joint Moments during the Golf Swing in Older Adults: Comparison to Other Activities of Daily Living.",
+   "updated_at": "2026-11-28T03:12:00.703068+00:00",
+   "url": "https://doi.org/10.52082/jssm.2023.382",
+   "venue": "Journal of Sports Science and Medicine",
+   "year": 2023
+  },
+  {
+   "authors": "Jung-Ha Sung, W. Jung, Junsig Wang, Jung-Hyun Kim",
+   "created_at": "2026-11-28T03:11:55.128524+00:00",
+   "doi": "10.3390/healthcare11141977",
+   "hidden": false,
+   "id": "fccf7b81-15b0-4bd4-8372-c0600ae6b735",
+   "key": "doi:10.3390/healthcare11141977",
+   "member_ids": [
+    "20052a2c-f370-44f6-a7bd-31a82c5c342d"
+   ],
+   "source": "auto",
+   "title": "The Effects of Body Positions and Abduction Angles on Shoulder Muscle Activity Patterns during External Rotation Exercises",
+   "updated_at": "2026-11-28T03:11:55.128524+00:00",
+   "url": "https://doi.org/10.3390/healthcare11141977",
+   "venue": "Healthcare",
+   "year": 2023
+  },
+  {
+   "authors": "Junsig Wang, Safi Ullah, M. Solano, Samuel C. Overley, D. Bumpass, E. Mannen",
+   "created_at": "2026-11-28T03:11:56.222024+00:00",
+   "doi": "10.1016/j.spinee.2021.06.003",
+   "hidden": false,
+   "id": "3aa4c379-6ee7-4af4-93e4-873b0d572b4d",
+   "key": "doi:10.1016/j.spinee.2021.06.003",
+   "member_ids": [
+    "20052a2c-f370-44f6-a7bd-31a82c5c342d"
+   ],
+   "source": "auto",
+   "title": "Changes in kinematics, kinetics, and muscle activity in patients with lumbar spinal stenosis during gait: systematic review",
+   "updated_at": "2026-11-28T03:11:56.222024+00:00",
+   "url": "https://doi.org/10.1016/j.spinee.2021.06.003",
+   "venue": "The Spine Journal",
+   "year": 2022
+  },
+  {
+   "authors": "S. Mears, A. C. Severin, Junsig Wang, Jeff D. Thostenson, E. Mannen, J. Stambough, P. Edwards, C. L. Barnes",
+   "created_at": "2026-11-28T03:12:00.883708+00:00",
+   "doi": "10.1016/j.arth.2022.03.044",
+   "hidden": false,
+   "id": "b5dd8b3a-22bd-4fcb-a4ce-3da69b73c7b6",
+   "key": "doi:10.1016/j.arth.2022.03.044",
+   "member_ids": [
+    "20052a2c-f370-44f6-a7bd-31a82c5c342d"
+   ],
+   "source": "auto",
+   "title": "Inter-rater reliability of clinical testing for laxity after knee replacement",
+   "updated_at": "2026-11-28T03:12:00.883708+00:00",
+   "url": "https://doi.org/10.1016/j.arth.2022.03.044",
+   "venue": "Journal of Arthroplasty",
+   "year": 2022
+  },
+  {
+   "authors": "Junsig Wang, L. Latt, Robert D. Martin, E. Mannen",
+   "created_at": "2026-11-28T03:11:55.775308+00:00",
+   "doi": "10.3390/ijerph19031301",
+   "hidden": false,
+   "id": "0b92c63a-b333-48cf-9470-483dda934ac2",
+   "key": "doi:10.3390/ijerph19031301",
+   "member_ids": [
+    "20052a2c-f370-44f6-a7bd-31a82c5c342d"
+   ],
+   "source": "auto",
+   "title": "Postural Control Differences between Patients with Posterior Tibial Tendon Dysfunction and Healthy People during Gait",
+   "updated_at": "2026-11-28T03:11:55.775308+00:00",
+   "url": "https://doi.org/10.3390/ijerph19031301",
+   "venue": "International Journal of Environmental Research and Public Health",
+   "year": 2022
+  },
+  {
+   "authors": "Junsig Wang, M. L. Stephenson, C. Hass, C. Janelle, M. Tillman",
+   "created_at": "2026-11-28T03:11:57.307477+00:00",
+   "doi": "10.3390/ijerph18094549",
+   "hidden": false,
+   "id": "e4729cad-e814-450d-99f1-f4c72c8de653",
+   "key": "doi:10.3390/ijerph18094549",
+   "member_ids": [
+    "20052a2c-f370-44f6-a7bd-31a82c5c342d"
+   ],
+   "source": "auto",
+   "title": "Carrying Asymmetric Loads While Walking on a Treadmill Interferes with Lower Limb Coordination",
+   "updated_at": "2026-11-28T03:11:57.307477+00:00",
+   "url": "https://doi.org/10.3390/ijerph18094549",
+   "venue": "International Journal of Environmental Research and Public Health",
+   "year": 2021
+  },
+  {
+   "authors": "Junsig Wang, A. C. Severin, S. Mears, J. Stambough, C. L. Barnes, E. Mannen",
+   "created_at": "2026-11-28T03:11:56.670702+00:00",
+   "doi": "10.1016/j.arth.2021.04.038",
+   "hidden": false,
+   "id": "f808d2a9-20dc-4128-9f1a-681967d0b80c",
+   "key": "doi:10.1016/j.arth.2021.04.038",
+   "member_ids": [
+    "20052a2c-f370-44f6-a7bd-31a82c5c342d"
+   ],
+   "source": "auto",
+   "title": "Changes in Mediolateral Postural Control Mechanisms During Gait After Total Knee Arthroplasty",
+   "updated_at": "2026-11-28T03:11:56.670702+00:00",
+   "url": "https://doi.org/10.1016/j.arth.2021.04.038",
+   "venue": "The Journal of Arthroplasty",
+   "year": 2021
+  },
+  {
+   "authors": "E. Mannen, Junsig Wang, Safeer F. Siddicky, T. Johnson, N. Kapil, Bittu Majmudar",
+   "created_at": "2026-11-28T03:12:01.259311+00:00",
+   "doi": "10.1542/peds.147.3_meetingabstract.69",
+   "hidden": false,
+   "id": "125351f8-3f7d-4629-addc-20da9b01de25",
+   "key": "doi:10.1542/peds.147.3_meetingabstract.69",
+   "member_ids": [
+    "20052a2c-f370-44f6-a7bd-31a82c5c342d"
+   ],
+   "source": "auto",
+   "title": "Does Supine Lying Center of Pressure Movement Predict Normal Developmental Stages in Early Infancy?",
+   "updated_at": "2026-11-28T03:12:01.259311+00:00",
+   "url": "https://doi.org/10.1542/PEDS.147.3_MEETINGABSTRACT.69",
+   "venue": "Council on Early Childhood Program",
+   "year": 2021
+  },
+  {
+   "authors": "Junsig Wang, A. C. Severin, Safeer F. Siddicky, C. L. Barnes, E. Mannen",
+   "created_at": "2026-11-28T03:11:57.509665+00:00",
+   "doi": "10.1016/j.humov.2021.102797",
+   "hidden": false,
+   "id": "bffda23f-b27f-490e-8c3c-3d849518771b",
+   "key": "doi:10.1016/j.humov.2021.102797",
+   "member_ids": [
+    "20052a2c-f370-44f6-a7bd-31a82c5c342d"
+   ],
+   "source": "auto",
+   "title": "Effect of movement speed on lower and upper body biomechanics during sit-to-stand-to-sit transfers: Self-selected speed vs. fast imposed speed.",
+   "updated_at": "2026-11-28T03:11:57.509665+00:00",
+   "url": "https://doi.org/10.1016/j.humov.2021.102797",
+   "venue": "Human movement science",
+   "year": 2021
+  },
+  {
+   "authors": "Junsig Wang, Safeer F. Siddicky, J. Carroll, Brien M. Rabenhorst, D. Bumpass, Brandi N. Whitaker, E. Mannen",
+   "created_at": "2026-11-28T03:12:01.074205+00:00",
+   "doi": "10.1016/j.jbiomech.2021.110706",
+   "hidden": false,
+   "id": "86b49a55-f3b1-48f4-9252-c3ee64a29316",
+   "key": "doi:10.1016/j.jbiomech.2021.110706",
+   "member_ids": [
+    "20052a2c-f370-44f6-a7bd-31a82c5c342d"
+   ],
+   "source": "auto",
+   "title": "Infant inclined sleep product safety: A model for using biomechanics to explore safe infant product design.",
+   "updated_at": "2026-11-28T03:12:01.074205+00:00",
+   "url": "https://doi.org/10.1016/j.jbiomech.2021.110706",
+   "venue": "Journal of Biomechanics",
+   "year": 2021
+  },
+  {
+   "authors": "Junsig Wang, Safeer F. Siddicky, Michael P. Dohm, C. L. Barnes, E. Mannen",
+   "created_at": "2026-11-28T03:11:57.698036+00:00",
+   "doi": "10.1016/j.artd.2020.12.026",
+   "hidden": false,
+   "id": "e3f48a9a-0e4f-4d15-bd06-45577ddd8f48",
+   "key": "doi:10.1016/j.artd.2020.12.026",
+   "member_ids": [
+    "20052a2c-f370-44f6-a7bd-31a82c5c342d"
+   ],
+   "source": "auto",
+   "title": "Kinematic and Kinetic Changes after Total Hip Arthroplasty during Sit-To-Stand Transfers: Systematic Review",
+   "updated_at": "2026-11-28T03:11:57.698036+00:00",
+   "url": "https://doi.org/10.1016/j.artd.2020.12.026",
+   "venue": "Arthroplasty Today",
+   "year": 2021
+  },
+  {
+   "authors": "Junsig Wang, Safeer F. Siddicky, T. Johnson, N. Kapil, Bittu Majmudar, E. Mannen",
+   "created_at": "2026-11-28T03:11:56.85615+00:00",
+   "doi": "10.3233/thc-202754",
+   "hidden": false,
+   "id": "3a543b1c-6cb6-4306-bb4f-e98b08d8c3b2",
+   "key": "doi:10.3233/thc-202754",
+   "member_ids": [
+    "20052a2c-f370-44f6-a7bd-31a82c5c342d"
+   ],
+   "source": "auto",
+   "title": "Supine lying center of pressure movement characteristics as a predictor of normal developmental stages in early infancy.",
+   "updated_at": "2026-11-28T03:11:56.85615+00:00",
+   "url": "https://doi.org/10.3233/THC-202754",
+   "venue": "Technology and health care : official journal of the European Society for Engineering and Medicine",
+   "year": 2021
+  },
+  {
+   "authors": "T. Johnson, N. Kapil, A. Escapita, Bittu Majmudar, Safeer F. Siddicky, Junsig Wang, E. Mannen",
+   "created_at": "2026-11-28T03:12:01.45491+00:00",
+   "doi": "10.1017/cts.2020.324",
+   "hidden": false,
+   "id": "2459e84f-d705-4bf1-8f25-7c5b5a315c8f",
+   "key": "doi:10.1017/cts.2020.324",
+   "member_ids": [
+    "20052a2c-f370-44f6-a7bd-31a82c5c342d"
+   ],
+   "source": "auto",
+   "title": "4108 Artificial Intelligence-Based Quantification of the General Movement Assessment Using Center of Pressure Patterns in Healthy Infants",
+   "updated_at": "2026-11-28T03:12:01.45491+00:00",
+   "url": "https://doi.org/10.1017/cts.2020.324",
+   "venue": "Journal of Clinical and Translational Science",
+   "year": 2020
+  },
+  {
+   "authors": "Junsig Wang, Safeer F. Siddicky, J. Carroll, Brien M. Rabenhorst, D. Bumpass, Brandi N. Whitaker, E. Mannen",
+   "created_at": "2026-11-28T03:11:58.163941+00:00",
+   "doi": "10.1016/j.jbiomech.2020.109999",
+   "hidden": false,
+   "id": "5ac44c2b-b0ab-4a66-82ee-229de3d8334b",
+   "key": "doi:10.1016/j.jbiomech.2020.109999",
+   "member_ids": [
+    "20052a2c-f370-44f6-a7bd-31a82c5c342d"
+   ],
+   "source": "auto",
+   "title": "Do inclined sleeping surfaces impact infants' muscle activity and movement? A safe sleep product design perspective.",
+   "updated_at": "2026-11-28T03:11:58.163941+00:00",
+   "url": "https://doi.org/10.1016/j.jbiomech.2020.109999",
+   "venue": "Journal of biomechanics",
+   "year": 2020
+  },
+  {
+   "authors": "Safeer F. Siddicky, Junsig Wang, Brien M. Rabenhorst, Lauren Buchele, E. Mannen",
+   "created_at": "2026-11-28T03:11:58.368287+00:00",
+   "doi": "10.1002/jor.24818",
+   "hidden": false,
+   "id": "f0acbbf4-b761-4ccd-8107-679f48967137",
+   "key": "doi:10.1002/jor.24818",
+   "member_ids": [
+    "20052a2c-f370-44f6-a7bd-31a82c5c342d"
+   ],
+   "source": "auto",
+   "title": "Exploring infant hip position and muscle activity in common baby gear and orthopedic devices",
+   "updated_at": "2026-11-28T03:11:58.368287+00:00",
+   "url": "https://doi.org/10.1002/jor.24818",
+   "venue": "Journal of Orthopaedic Research",
+   "year": 2020
+  },
+  {
+   "authors": "Junsig Wang, Jason C. Gillette",
+   "created_at": "2026-11-28T03:11:58.552133+00:00",
+   "doi": "10.1016/j.apergo.2020.103057",
+   "hidden": false,
+   "id": "8ec487af-ab7f-49ef-aacc-2e57578affcf",
+   "key": "doi:10.1016/j.apergo.2020.103057",
+   "member_ids": [
+    "20052a2c-f370-44f6-a7bd-31a82c5c342d"
+   ],
+   "source": "auto",
+   "title": "Mediolateral postural stability when carrying asymmetric loads during stair negotiation.",
+   "updated_at": "2026-11-28T03:11:58.552133+00:00",
+   "url": "https://doi.org/10.1016/j.apergo.2020.103057",
+   "venue": "Applied ergonomics",
+   "year": 2020
+  },
+  {
+   "authors": "Junsig Wang, Safeer F. Siddicky, Tyler E. Oliver, Michael P. Dohm, C. L. Barnes, E. Mannen",
+   "created_at": "2026-11-28T03:11:58.94058+00:00",
+   "doi": "10.1016/j.arth.2019.05.028",
+   "hidden": false,
+   "id": "7206d885-9433-4546-be42-4cd6fa870e61",
+   "key": "doi:10.1016/j.arth.2019.05.028",
+   "member_ids": [
+    "20052a2c-f370-44f6-a7bd-31a82c5c342d"
+   ],
+   "source": "auto",
+   "title": "Biomechanical Changes Following Knee Arthroplasty During Sit-To-Stand Transfers: Systematic Review.",
+   "updated_at": "2026-11-28T03:11:58.94058+00:00",
+   "url": "https://doi.org/10.1016/j.arth.2019.05.028",
+   "venue": "The Journal of arthroplasty",
+   "year": 2019
+  },
+  {
+   "authors": "Junsig Wang, E. Mannen, Safeer F. Siddicky, Jung-Min Lee, L. Latt",
+   "created_at": "2026-11-28T03:11:58.754614+00:00",
+   "doi": "10.1016/j.gaitpost.2019.11.002",
+   "hidden": false,
+   "id": "b096a199-b6df-4e31-81fe-0e5b55c27b9c",
+   "key": "doi:10.1016/j.gaitpost.2019.11.002",
+   "member_ids": [
+    "20052a2c-f370-44f6-a7bd-31a82c5c342d"
+   ],
+   "source": "auto",
+   "title": "Gait alterations in posterior tibial tendonitis: A systematic review and meta-analysis.",
+   "updated_at": "2026-11-28T03:11:58.754614+00:00",
+   "url": "https://doi.org/10.1016/j.gaitpost.2019.11.002",
+   "venue": "Gait & posture",
+   "year": 2019
+  },
+  {
+   "authors": "Junsig Wang, Jason C. Gillette",
+   "created_at": "2026-11-28T03:11:59.819477+00:00",
+   "doi": "10.1016/j.gaitpost.2018.06.113",
+   "hidden": false,
+   "id": "72db0bd2-74ef-43c1-b820-02dabf4d25f3",
+   "key": "doi:10.1016/j.gaitpost.2018.06.113",
+   "member_ids": [
+    "20052a2c-f370-44f6-a7bd-31a82c5c342d"
+   ],
+   "source": "auto",
+   "title": "Carrying asymmetric loads during stair negotiation: Loaded limb stance vs. unloaded limb stance.",
+   "updated_at": "2026-11-28T03:11:59.819477+00:00",
+   "url": "https://doi.org/10.1016/j.gaitpost.2018.06.113",
+   "venue": "Gait & posture",
+   "year": 2018
+  },
+  {
+   "authors": "Junsig Wang, Jason C. Gillette",
+   "created_at": "2026-11-28T03:11:59.385987+00:00",
+   "doi": "10.1016/j.gaitpost.2018.06.173",
+   "hidden": false,
+   "id": "13d5f072-52f5-4c4a-9422-2cd8d8b83522",
+   "key": "doi:10.1016/j.gaitpost.2018.06.173",
+   "member_ids": [
+    "20052a2c-f370-44f6-a7bd-31a82c5c342d"
+   ],
+   "source": "auto",
+   "title": "Carrying asymmetric loads while walking on an uneven surface.",
+   "updated_at": "2026-11-28T03:11:59.385987+00:00",
+   "url": "https://doi.org/10.1016/j.gaitpost.2018.06.173",
+   "venue": "Gait & posture",
+   "year": 2018
+  },
+  {
+   "authors": "Junsig Wang, Jason C. Gillette",
+   "created_at": "2026-11-28T03:12:00.275017+00:00",
+   "doi": "10.1016/j.gaitpost.2017.01.006",
+   "hidden": false,
+   "id": "adb10533-a771-4b8c-b914-a6d5be22ec0f",
+   "key": "doi:10.1016/j.gaitpost.2017.01.006",
+   "member_ids": [
+    "20052a2c-f370-44f6-a7bd-31a82c5c342d"
+   ],
+   "source": "auto",
+   "title": "Carrying asymmetric loads during stair negotiation.",
+   "updated_at": "2026-11-28T03:12:00.275017+00:00",
+   "url": "https://doi.org/10.1016/j.gaitpost.2017.01.006",
+   "venue": "Gait & posture",
+   "year": 2017
+  },
+  {
+   "authors": "Junsig Wang",
+   "created_at": "2026-11-28T03:12:01.633153+00:00",
+   "doi": "10.31274/etd-180810-5661",
+   "hidden": false,
+   "id": "f7708d9e-11ca-4274-9c5e-0ffca87d2097",
+   "key": "doi:10.31274/etd-180810-5661",
+   "member_ids": [
+    "20052a2c-f370-44f6-a7bd-31a82c5c342d"
+   ],
+   "source": "auto",
+   "title": "Carrying asymmetric loads during different walking conditions",
+   "updated_at": "2026-11-28T03:12:01.633153+00:00",
+   "url": "https://doi.org/10.31274/ETD-180810-5661",
+   "venue": "",
+   "year": 2016
+  }
+ ],
+ "site_pages": [
+  {
+   "body": "",
+   "key": "about_pi",
+   "title": "책임교수",
+   "updated_at": "2026-11-28T03:00:35.03777+00:00"
+  },
+  {
+   "body": "임상운동역학연구실은 사람의 움직임에 관심 있는 석사·박사과정생과 학부연구생을 모집합니다.\n\n관심 있는 분은 연구실 이메일로 간단한 자기소개와 관심 연구 분야를 보내 주세요.",
+   "key": "about_join",
+   "title": "함께할 연구원 모집",
+   "updated_at": "2026-11-28T03:00:35.03777+00:00"
+  },
+  {
+   "body": "## 임상운동역학 · 상해\n근골격계 상해와 질환이 사람의 움직임에 어떤 변화를 일으키는지 운동학·운동역학·근전도 분석으로 규명합니다.\n- 건·인대 손상, 관절 질환, 관절 수술 후 환자의 보행과 동작 특성 분석\n- 상해 발생 기전 규명과 위험 요인 평가\n- 재활 운동과 운동 중재의 효과 검증\n- 일상·스포츠 동작에서의 상해 예방 전략 연구\n\n## 보행 분석\n다양한 환경에서 사람이 어떻게 걷는지를 정량적으로 측정하고, 넘어짐과 미끄러짐의 위험을 평가합니다.\n- 경사로, 계단, 고르지 않은 지면, 미끄러운 지면에서의 보행 적응\n- 짐 운반 등 일상 과제가 보행 안정성에 미치는 영향\n- 노인·환자군의 보행 특성과 낙상 위험 평가\n- 모션캡처, 지면반력, 족저압을 이용한 정밀 보행 분석\n\n## 머신러닝 · 딥러닝 기반 연구\n대규모 동작 데이터를 인공지능으로 분석해 실험실 밖에서도 쓸 수 있는 평가 기술을 만듭니다.\n- IMU 신호 기반 보행 지면 분류와 보행 이벤트 검출\n- 동작 인식과 마커리스(영상 기반) 동작 분석\n- 낙상·상해 위험 예측 모델 개발\n- 설명 가능한 AI로 생체역학적 의미 해석\n\n## 웨어러블 · 자세 제어\n웨어러블 센서로 일상생활 속 움직임을 측정하고, 균형과 자세 제어 능력을 평가합니다.\n- 다채널 IMU·근전도 웨어러블 측정 시스템 개발\n- 정적·동적 자세 안정성과 압력중심(COP) 분석\n- 실생활 환경에서의 장기 동작 모니터링",
+   "key": "about_research",
+   "title": "연구 분야",
+   "updated_at": "2026-11-28T03:05:47.050659+00:00"
+  },
+  {
+   "body": "임상운동역학연구실(Clinical Biomechanics Lab)은 경희대학교 스포츠의학과·체육학과 소속 연구실로, 사람의 움직임을 역학적으로 분석해 임상과 일상의 문제를 해결하는 연구를 합니다.\n\n보행, 일상 동작, 스포츠 동작에서 나타나는 운동학·운동역학적 특성을 정량적으로 측정하고, 이를 낙상·부상 예방, 재활, 수행력 향상에 활용합니다.\n\n## 연구 방법\n- 광학식 모션캡처와 지면반력 측정을 이용한 3차원 동작 분석\n- IMU 등 웨어러블 센서를 이용한 실생활 환경의 보행·동작 측정\n- 근전도(EMG)를 이용한 근활성 분석\n- 머신러닝·딥러닝을 활용한 동작 데이터 분석",
+   "key": "about_intro",
+   "title": "연구실 소개",
+   "updated_at": "2026-11-28T03:09:25.536395+00:00"
+  }
+ ]
+}
