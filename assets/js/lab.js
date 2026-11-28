@@ -940,26 +940,46 @@
       }, { pub_type: PUB_TYPES[(cur && cur.tab) || 'journal'] });
     });
     $$('[data-edit-pub]', root).forEach((b) => b.addEventListener('click', () => pubModal(pubs.find((p) => p.id === b.dataset.editPub), members, reload)));
-    const libPaste = $('[data-lib-paste]', root);
-    if (libPaste) libPaste.addEventListener('click', () => {
-      const f = [{ name: 'text', label: '도서관 검색 결과 (전체 복사한 내용)', type: 'textarea', rows: 10, wide: true, required: true, placeholder: '도서관 검색 결과 페이지에서 Ctrl+A → Ctrl+C 한 내용을 여기에 Ctrl+V' }];
-      openModal('경희대 도서관 학위논문 가져오기', formHTML(f, {}), async (form) => {
+    const bmk = $('[data-bookmarklet]', root);
+    if (bmk) bmk.addEventListener('click', (e) => { e.preventDefault(); toast('이 버튼은 누르지 말고 북마크바로 끌어다 놓으세요. 도서관 검색 결과 화면에서 북마크를 누르면 됩니다.'); });
+    const openLibImport = (prefill) => {
+      const found = prefill ? parseLibraryList(prefill) : [];
+      const f = (found.length ? [{ section: `도서관 화면에서 학위논문 ${found.length}편을 찾았습니다`, note: found.map((x) => `${x.year || ''} ${x.authors[0] || ''} – ${x.title}`).join(' / ') + ' — 이미 있는 것은 건너뜁니다.' }] : [])
+        .concat([{ name: 'text', label: '도서관 검색 결과 (전체 복사한 내용)', type: 'textarea', rows: found.length ? 3 : 10, wide: true, required: true, placeholder: '도서관 검색 결과 페이지에서 Ctrl+A → Ctrl+C 한 내용을 여기에 Ctrl+V' }]);
+      openModal('경희대 도서관 학위논문 가져오기', formHTML(f, { text: prefill || '' }), async (form) => {
         const text = form.elements.text.value;
         if (text.length > 500000) throw new Error('내용이 너무 깁니다.');
         const n = await importLibraryTheses(text, pubsAll, members);
         toast(n.added ? `학위논문 ${n.added}편을 추가했습니다.${n.skipped ? ` (이미 있는 ${n.skipped}편은 건너뜀)` : ''}` : `새로 추가할 학위논문이 없습니다.${n.skipped ? ` (이미 있는 ${n.skipped}편)` : ''}`, n.added ? 'ok' : '');
         if (n.added) { const u = new URL(location.href); u.searchParams.set('type', 'thesis'); history.replaceState(null, '', u); reload(); }
-      }, { submitLabel: '가져오기' });
-    });
+      }, { submit: '가져오기' });
+    };
+    const libPaste = $('[data-lib-paste]', root);
+    if (libPaste) libPaste.addEventListener('click', () => openLibImport(''));
+    if (/^#lib=/.test(location.hash)) {
+      let text = '';
+      try { text = decodeURIComponent(location.hash.slice(5)); } catch (e) { text = ''; }
+      history.replaceState(null, '', location.pathname + location.search);
+      if (!Auth.approved()) toast('로그인한 뒤 도서관 화면에서 다시 눌러 주세요.', 'err');
+      else if (text) {
+        const n = parseLibraryList(text).length;
+        if (!n) toast('도서관 화면에서 학위논문을 찾지 못했습니다. 검색 결과 화면에서 눌러 주세요.', 'err');
+        else openLibImport(text);
+      }
+    }
   };
 
   // ---- 경희대 도서관 학위논문: 사람이 도서관에서 검색 → EndNote/RefWorks로 내보낸 파일을 올리면 한꺼번에 등록
   function thesisTools(members) {
     const profs = members.filter((m) => m.position === '교수' && m.visible !== false).map((m) => m.name);
-    const links = (profs.length ? profs : ['']).filter(Boolean).map((n) => `<a href="https://lib.khu.ac.kr/search/tot/result?st=KWRD&si=TOTAL&q=${encodeURIComponent('지도교수: ' + n)}" target="_blank" rel="noopener">경희대 도서관에서 '${esc(n)}' 지도 학위논문 찾기 ↗</a>`).join(' · ');
+    const links = (profs.length ? profs : ['']).filter(Boolean).map((n) => `<a href="https://lib.khu.ac.kr/search/tot/result?st=KWRD&si=TOTAL&cpp=100&q=${encodeURIComponent('지도교수: ' + n)}" target="_blank" rel="noopener">① 경희대 도서관에서 '${esc(n)}' 지도 학위논문 찾기 ↗</a>`).join(' · ');
+    // 북마크 버튼: 지금 보고 있는 도서관 검색 결과 화면의 글만 읽어 이 사이트로 넘깁니다 (다른 페이지를 따로 열지 않음)
+    const target = location.origin + link('/publications/') + '?type=thesis#lib=';
+    const bm = `javascript:(()=>{if(location.hostname!=='lib.khu.ac.kr'){alert('경희대 도서관 검색 결과 화면에서 눌러 주세요.');return}window.open('${target}'+encodeURIComponent(document.body.innerText.slice(0,60000)),'_blank')})()`;
     return `<div class="thesis-tools">${links}
-      <button type="button" class="btn btn-sm btn-primary" data-lib-paste>검색 결과 붙여넣기</button>
-      <p class="help">① 위 링크로 도서관 검색 결과를 열고 ② 그 페이지에서 Ctrl+A(전체 선택) → Ctrl+C(복사) ③ "검색 결과 붙여넣기"에 붙여넣으면, 없는 학위논문만 골라 한꺼번에 등록합니다.</p></div>`;
+      <a class="btn btn-sm btn-primary bookmarklet" href="${esc(bm)}" title="북마크바로 끌어다 놓으세요" data-bookmarklet>② 연구실로 보내기</a>
+      <button type="button" class="btn btn-sm btn-ghost" data-lib-paste>붙여넣기로 가져오기</button>
+      <p class="help"><strong>처음 한 번:</strong> "② 연구실로 보내기" 버튼을 브라우저 북마크바로 끌어다 놓으세요(PC). <strong>그다음부터:</strong> ①로 도서관 검색 결과를 열고 → 북마크바의 "② 연구실로 보내기"를 누르면 → 이 페이지가 열리며 새 학위논문만 골라 등록합니다. 휴대폰에서는 도서관 화면을 전체 복사해 "붙여넣기로 가져오기"를 쓰세요.</p></div>`;
   }
 
   function parseCitations(text) {
