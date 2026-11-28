@@ -35,7 +35,29 @@
   // 영어 화면에서 쓸 값: 번역본이 있으면 번역본
   const en = (row, f) => (EN && row && row[f + '_en'] && HANGUL.test(row[f] || '') ? row[f + '_en'] : (row ? row[f] : ''));
   const STATUS_EN = { '사용 가능': 'Available', '대여 중': 'On loan', '점검·수리 중': 'Under maintenance', '사용 중지': 'Retired' };
-  const DEGREES = [['박사', 'Ph.D.'], ['석사', 'M.S.'], ['박사후연구원', 'Postdoc'], ['연구원', 'Researcher'], ['학사', 'B.S.']];
+  const DEGREES = [['박사', 'Ph.D.'], ['박사수료', 'Ph.D. Candidate'], ['석사', 'M.S.'], ['석사수료', 'M.S. Candidate'], ['박사후연구원', 'Postdoc'], ['연구원', 'Researcher'], ['학사', 'B.S.']];
+  // 학위 자동 채움: 직위를 바꾸면 학위를 올려 줍니다 (내려가지는 않음, 손으로 고르면 그 값을 씀)
+  const DEG_RANK = { '': 0, '학사': 1, '연구원': 1, '석사수료': 2, '석사': 3, '박사수료': 4, '박사': 5, '박사후연구원': 5 };
+  // 학생 직위(과정·수료)에서 학생이 아닌 직위(연구원·졸업생 등)로 옮기면 학위를 받은 것으로 봅니다.
+  function autoDegree(oldPos, newPos, cur) {
+    const ms = ['석사과정', '석사수료'], phd = ['박사과정', '박사수료', '석박사통합과정'];
+    const student = ms.concat(phd, ['학부연구생']);
+    cur = cur || '';
+    if (newPos === '졸업생' && oldPos === '박사후연구원') return '박사후연구원';
+    let next = '';
+    if (!student.includes(newPos)) {
+      if (ms.includes(oldPos)) next = '석사';
+      else if (phd.includes(oldPos)) next = '박사';
+      else if (oldPos === '학부연구생') next = '학사';
+      else if (newPos === '졸업생' && cur === '석사수료') next = '석사';
+      else if (newPos === '졸업생' && cur === '박사수료') next = '박사';
+      else if (newPos === '졸업생' && oldPos === '연구원') next = '연구원';
+      if (newPos === '박사후연구원' && (DEG_RANK[next] || 0) < DEG_RANK['박사']) next = '박사';
+    } else if (phd.includes(newPos) && ms.includes(oldPos)) next = '석사';
+    else if (ms.includes(newPos) && oldPos === '학부연구생') next = '학사';
+    return (DEG_RANK[next] || 0) > (DEG_RANK[cur] || 0) ? next : cur;
+  }
+  const YEARS = (() => { const y = new Date().getFullYear() + 1; return Array.from({ length: y - 1989 }, (_, i) => String(y - i)); })();
   const CATEGORIES = ['모션캡처', '힘·압력 측정', '근전도', 'IMU·웨어러블', '컴퓨터·소프트웨어', '기타'];
   const STATUSES = ['사용 가능', '대여 중', '점검·수리 중', '사용 중지'];
   const NEWS_CATEGORIES = ['공지', '논문', '수상', '학회·발표', '행사', '영상', '기타'];
@@ -359,9 +381,9 @@
     { name: 'orcid', label: 'ORCID', placeholder: '0000-0002-1825-0097', help: '모르면 영문 이름을 적고 "찾기"를 누르세요. 없으면 orcid.org 에서 무료로 만들 수 있습니다.' },
     { name: 'semantic_scholar', label: 'Semantic Scholar 저자 ID (선택)', placeholder: '숫자 또는 저자 페이지 주소', help: '"찾기"로 고르면 ORCID에 없는 논문까지 가져옵니다.' },
     { name: 'homepage', label: '개인 홈페이지 (선택)', placeholder: 'https://' },
-    { section: '졸업 · 학위논문', note: '졸업 학위(석사·박사)와 학위논문 제목을 적으면 논문 페이지 Thesis와 구성원 카드에 자동으로 표시됩니다.' },
-    { name: 'degree', label: '졸업 학위', type: 'select', options: DEGREES.map((d) => d[0]), empty: '선택 안 함' },
-    { name: 'grad_year', label: '졸업 연도', placeholder: '2026' },
+    { section: '학위 · 학위논문', note: '직위를 바꾸면 학위가 자동으로 채워집니다(예: 석사과정·석사수료 → 연구원·졸업생이면 석사, 박사과정·박사수료 → 연구원·졸업생이면 박사). 다르면 직접 고르세요. 학위(석사·박사)와 학위논문 제목을 넣으면 논문 페이지 Thesis와 구성원 카드에 표시됩니다.' },
+    { name: 'degree', label: '학위', type: 'select', options: DEGREES.map((d) => d[0]), empty: '선택 안 함' },
+    { name: 'grad_year', label: '졸업 연도', type: 'select', options: YEARS, empty: '선택 안 함' },
     { name: 'thesis', label: '학위논문 제목', wide: true },
     { name: 'current_position', label: '현재 소속', placeholder: 'OO대학교 박사과정 / OO기업 연구원', wide: true },
   ].concat(admin ? [
@@ -378,7 +400,7 @@
     });
     if (out.name_en) out.name_en = capWords(out.name_en);
     if (v.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.email)) throw new Error('이메일 형식이 올바르지 않습니다.');
-    if (v.grad_year && !/^(19|20)\d{2}$/.test(v.grad_year)) throw new Error('졸업 연도는 2026처럼 숫자 4자리로 적어 주세요.');
+    if (v.grad_year && !/^(19|20)\d{2}$/.test(v.grad_year)) throw new Error('졸업 연도를 목록에서 골라 주세요.');
     let orcid = (v.orcid || '').replace(/^https?:\/\/orcid\.org\//i, '').trim();
     if (orcid && !/^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$/.test(orcid)) throw new Error('ORCID는 0000-0000-0000-0000 형식입니다.');
     out.orcid = orcid;
@@ -482,10 +504,29 @@
     openModal(member && member.id ? `${member.name} 정보 수정` : '구성원 추가', formHTML(memberFields(admin), member || { position: '석사과정' }),
       async (form) => { await saveMember(form, member, admin); toast('저장했습니다.', 'ok'); if (after) after(); },
       admin && member && member.id ? {
-        onOpen: attachIdFinders,
+        onOpen: (f) => { attachIdFinders(f); wireDegree(f); },
         danger: { label: '구성원 삭제', confirm: `${member.name} 님을 홈페이지에서 완전히 삭제할까요? (계정은 남습니다)`,
           action: async () => { const r = await sb.from('members').delete().eq('id', member.id); if (r.error) throw r.error; toast('삭제했습니다.'); if (after) after(); } },
-      } : { onOpen: attachIdFinders });
+      } : { onOpen: (f) => { attachIdFinders(f); wireDegree(f); } });
+  }
+
+  // 직위를 바꾸면 학위·졸업 연도를 자동으로 채움 (학위를 손으로 고른 뒤에는 건드리지 않음)
+  function wireDegree(form) {
+    const pos = form.elements.position, deg = form.elements.degree, yr = form.elements.grad_year;
+    if (!pos || !deg) return;
+    const startPos = pos.value, startDeg = deg.value;
+    let manual = false;
+    deg.addEventListener('change', () => { manual = true; });
+    const note = document.createElement('p'); note.className = 'help ok-note'; note.hidden = true;
+    deg.closest('.field').appendChild(note);
+    pos.addEventListener('change', () => {
+      if (manual) return;
+      const next = autoDegree(startPos, pos.value, startDeg);
+      deg.value = next;
+      if (yr && !yr.value && next !== startDeg && ['석사', '박사', '학사'].includes(next)) yr.value = String(new Date().getFullYear());
+      note.hidden = next === startDeg;
+      note.textContent = next ? `직위에 맞춰 학위를 '${next}'(으)로 채웠습니다. 다르면 바꿔 주세요.` : '';
+    });
   }
 
   // ------------------------------------------------------------------ pieces
@@ -510,13 +551,25 @@
     return `<article class="card member${wide ? ' member-wide' : ''}${m.visible === false ? ' is-hidden' : ''}" id="${esc(m.slug)}">
       <div class="member-photo"><img src="${esc(imgUrl(m.photo_url) || PLACEHOLDER)}" alt="${esc(m.name)}" loading="lazy"></div>
       <div class="member-body"><div class="member-info">
-        <h3>${esc(nameMain(m))}${nameSub(m) ? ` <span class="name-en">${esc(nameSub(m))}</span>` : ''}${['박사수료', '석사수료'].includes(m.position) ? ` <span class="pos-tag" title="${esc(posLabel(m.position))}">${esc(posTag(m.position))}</span>` : ''}</h3>
+        <h3>${esc(nameMain(m))}${nameSub(m) ? ` <span class="name-en">${esc(nameSub(m))}</span>` : ''}${(() => { const t = degreeTag(m); return t ? ` <span class="pos-tag" title="${esc(t[1])}">${esc(t[0])}</span>` : ''; })()}</h3>
         ${en(m, 'education') ? `<ul class="member-edu">${en(m, 'education').split('\n').map((x) => x.trim()).filter(Boolean).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
         ${en(m, 'bio') ? (wide ? `<ul class="member-edu member-career">${String(en(m, 'bio')).split('\n').map((x) => x.trim()).filter(Boolean).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : `<p class="member-bio">${nl2br(en(m, 'bio'))}</p>`) : ''}
         <div class="member-links">${links.join('')}</div>
         ${editable ? `<div class="card-actions"><button class="link-btn" data-edit-member="${esc(m.id)}">${tr('정보 수정', 'Edit')}</button><button class="link-btn" data-add-pub-for="${esc(m.id)}">+ 논문</button><button class="link-btn" data-add-conf-for="${esc(m.id)}">+ 학회 발표</button></div>` : ''}
       </div>${wide ? pubsHTML : ''}</div>${wide ? '' : pubsHTML}
     </article>`;
+  }
+
+  // 이름 옆 꼬리표: 수료 직위, 또는 직위와 따로 고른 학위(석사수료·석사·박사수료·박사)
+  function degreeTag(m) {
+    if (['박사수료', '석사수료'].includes(m.position)) return [posTag(m.position), posLabel(m.position)];
+    const d = m.degree || '';
+    if (d === '박사수료' || d === '석사수료') return [posTag(d), posLabel(d)];
+    if (d === '석사' || d === '박사') {
+      const y = m.grad_year ? ' ' + m.grad_year : '';
+      return [(d === '석사' ? 'M.S.' : 'Ph.D.') + y, tr(d + ' 졸업', d === '석사' ? 'M.S.' : 'Ph.D.') + y];
+    }
+    return null;
   }
 
   function alumniCard(m) {
@@ -1479,6 +1532,7 @@
     bindPhotoPreview(root);
     const f = $('#my-form');
     attachIdFinders(f);
+    wireDegree(f);
     if (f.elements.orcid && !f.elements.orcid.value.trim()) {
       orcidByEmail(Auth.session.user.email).then((hit) => {
         if (!hit || f.elements.orcid.value.trim()) return;

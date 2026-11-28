@@ -22,6 +22,18 @@ async function sha(s: string) {
   return Array.from(new Uint8Array(b)).map((x) => x.toString(16).padStart(2, '0')).join('');
 }
 
+// 구성원 이름은 DeepL이 로마자로 바꾸지 않도록, 번역 전에 본인이 등록한 영문 이름으로 바꿔 둡니다.
+// (예: 박주호 → Jooho Park) 긴 이름부터 바꿔서 겹치는 이름이 섞이지 않게 합니다.
+type NameMap = [string, string][];
+function applyNames(text: string, names: NameMap) {
+  const used: string[] = [];
+  let out = text;
+  for (const [ko, enName] of names) {
+    if (out.includes(ko)) { out = out.split(ko).join(enName); used.push(ko + '=' + enName); }
+  }
+  return { out, used };
+}
+
 async function deepl(key: string, texts: string[]) {
   const host = key.endsWith(':fx') ? 'https://api-free.deepl.com' : 'https://api.deepl.com';
   const r = await fetch(host + '/v2/translate', {
@@ -67,6 +79,12 @@ Deno.serve(async (req) => {
       if (r) jobs.push([t, r]);
     }
 
+    const { data: ms } = await admin.from('members').select('name, name_en');
+    const names: NameMap = (ms || [])
+      .map((m) => [String(m.name || '').trim(), String(m.name_en || '').trim()] as [string, string])
+      .filter(([ko, e]) => ko.length >= 2 && HANGUL.test(ko) && e && !HANGUL.test(e))
+      .sort((a, b) => b[0].length - a[0].length);
+
     let chars = 0, updated = 0, skipped = 0;
     for (const [t, r] of jobs) {
       const idCol = t === 'site_pages' ? 'key' : 'id';
@@ -75,12 +93,15 @@ Deno.serve(async (req) => {
         if (r.body_en && !r.tr_hash) continue; // 관리자가 직접 쓴 영어는 건드리지 않음
       }
       const pairs = FIELDS[t].filter(([s]) => typeof r[s] === 'string' && HANGUL.test(r[s] as string));
+      const prepared = pairs.map(([s]) => applyNames(r[s] as string, names));
       const src = pairs.map(([s]) => r[s]).join('\u0001');
-      const hash = pairs.length ? await sha(src) : null;
+      const used = Array.from(new Set(prepared.flatMap((x) => x.used))).sort();
+      // 영문 이름이 바뀌면 다시 번역되도록, 쓰인 이름도 해시에 넣습니다 (이름이 없으면 예전 해시와 같음)
+      const hash = pairs.length ? await sha(used.length ? src + '\u0002' + used.join('\u0003') : src) : null;
       if (!pairs.length || r.tr_hash === hash) { skipped++; continue; }
       if (chars + src.length > MAX_CHARS) break;
       chars += src.length;
-      const out = await deepl(key, pairs.map(([s]) => r[s] as string));
+      const out = await deepl(key, prepared.map((x) => x.out));
       const patch: Record<string, unknown> = { tr_hash: hash };
       pairs.forEach(([, d], i) => { patch[d] = out[i] || ''; });
       const { error } = await admin.from(t).update(patch).eq(idCol, r[idCol]);
