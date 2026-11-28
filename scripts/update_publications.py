@@ -41,12 +41,19 @@ def http_get(url, params=None, headers=None, tries=4):
 CONF_WORDS = re.compile(r"conference|proceedings|congress|symposium|meeting|workshop|annual\s+conf|학술대회|학회\s*발표", re.I)
 
 
+THESIS_WORDS = re.compile(r"thesis|dissertation|학위논문|석사|박사", re.I)
+
+
 def guess_type(raw_type="", venue=""):
     t = (raw_type or "").lower()
+    if t in ("dissertation-thesis", "dissertation", "thesis"):
+        return "thesis"
     if t.startswith("conference") or t in ("proceedings-article", "conference"):
         return "conference"
     if t in ("journal-article", "journalarticle", "journal"):
         return "journal"
+    if THESIS_WORDS.search(venue or "") and not t:
+        return "thesis"
     return "conference" if CONF_WORDS.search(venue or "") else "journal"
 
 
@@ -82,6 +89,8 @@ def fetch_orcid(orcid):
             continue
         year = to_year((((s.get("publication-date") or {}).get("year")) or {}).get("value"))
         venue = ((s.get("journal-title") or {}).get("value")) or ""
+        if not venue and (s.get("type") or "").lower() == "dissertation-thesis":
+            venue = (((s.get("organization") or {}).get("name")) or "")
         doi = ""
         for eid in ((s.get("external-ids") or {}).get("external-id") or []):
             if (eid.get("external-id-type") or "").lower() == "doi":
