@@ -33,6 +33,9 @@
   const PLACEHOLDER = link('/assets/img/placeholder-person.svg');
   const imgUrl = (u) => (/^https:\/\//i.test(String(u || '')) ? String(u) : '');
   const byKo = (a, b) => String(a || '').localeCompare(String(b || ''), 'ko');
+  // 서열: 직위 순서 → 관리자가 정한 순서(sort_order) → 이름
+  const posRank = (p) => { const i = ['교수', '박사후연구원', '박사수료', '박사과정', '석박사통합과정', '석사과정', '연구원', '학부연구생', '졸업생'].indexOf(p); return i < 0 ? 50 : i; };
+  const rankSort = (a, b) => posRank(a.position) - posRank(b.position) || (a.sort_order || 100) - (b.sort_order || 100) || byKo(a.name, b.name);
 
   function toast(msg, type) {
     let box = $('#toast-box');
@@ -600,7 +603,7 @@
   }
 
   function pubModal(pub, members, after) {
-    const current = members.filter((m) => m.visible !== false).sort((a, b) => byKo(a.name, b.name));
+    const current = members.filter((m) => m.visible !== false).sort(rankSort);
     const fields = [
       { name: 'doi', label: 'DOI', placeholder: '10.xxxx/xxxxx 또는 https://doi.org/…', wide: true, help: 'DOI를 넣고 "불러오기"를 누르면 나머지가 자동으로 채워집니다. DOI가 없는 학회 발표는 아래를 직접 적으세요.' },
       { name: 'title', label: '제목', required: true, wide: true },
@@ -656,7 +659,7 @@
     const [pubsAll, members] = await Promise.all([load('publications'), load('members')]);
     const mm = Object.fromEntries(members.map((m) => [m.id, m]));
     const pubs = sortPubs(pubsAll.filter((p) => !p.hidden || Auth.admin()));
-    const chipsFor = members.filter((m) => m.visible !== false && m.position !== '졸업생').sort((a, b) => byKo(a.name, b.name));
+    const chipsFor = members.filter((m) => m.visible !== false && m.position !== '졸업생').sort(rankSort);
     let html = notConfiguredNote() + `<div class="page-head"><h1>논문</h1><div class="page-actions">` +
       (Auth.approved() ? `<button class="btn btn-primary" data-add-pub>논문 등록</button>` : '') + `</div></div>
       <p class="hint">구성원의 ORCID·Semantic Scholar로 매주 자동 수집되며, 빠진 논문은 구성원이 직접 등록할 수 있습니다.</p>
@@ -999,10 +1002,12 @@
       <section class="section"><div class="section-head"><h2 class="section-title">구성원 정보 수정</h2><button class="btn btn-sm btn-primary" data-add-member>계정 없는 구성원 추가</button></div>
         <p class="hint">줄을 누르면 바로 수정할 수 있습니다. 교수님·예전 졸업생처럼 계정이 없는 분도 추가할 수 있고, 공개를 끄면 홈페이지에서 숨겨집니다.</p>
         <input class="search" type="search" id="member-search" placeholder="이름·아이디·직위로 찾기">
-        <div class="table-wrap"><table class="table clickable" id="member-table"><thead><tr><th>이름</th><th>직위</th><th>아이디(계정)</th><th>공개</th><th></th></tr></thead><tbody>
-        ${members.slice().sort((a, b) => ALL_POSITIONS.indexOf(a.position) - ALL_POSITIONS.indexOf(b.position) || byKo(a.name, b.name)).map((m) => {
+        <p class="hint">▲▼ 로 같은 직위 안의 순서(서열)를 정합니다. 구성원 페이지와 논문 페이지에 이 순서로 나옵니다.</p>
+        <div class="table-wrap"><table class="table clickable" id="member-table"><thead><tr><th>순서</th><th>이름</th><th>직위</th><th>아이디(계정)</th><th>공개</th><th></th></tr></thead><tbody>
+        ${members.slice().sort(rankSort).map((m) => {
           const acc = accounts.find((x) => x.user_id === m.user_id);
           return `<tr data-row-member="${m.id}" data-search="${esc([m.name, m.name_en, m.position, acc ? acc.email : ''].join(' ').toLowerCase())}">
+          <td class="order-cell"><button class="icon-btn order-btn" data-move="${m.id}" data-dir="-1" title="위로">▲</button><button class="icon-btn order-btn" data-move="${m.id}" data-dir="1" title="아래로">▼</button></td>
           <td><strong>${esc(m.name)}</strong> <span class="muted small">${esc(m.name_en || '')}</span></td><td>${esc(m.position)}</td>
           <td class="small">${acc ? esc(acc.email) : '<span class="muted">계정 없음</span>'}</td>
           <td><label class="switch"><input type="checkbox" data-visible="${m.id}"${m.visible !== false ? ' checked' : ''}><span></span></label></td>
@@ -1029,6 +1034,23 @@
     $$('[data-row-member]', root).forEach((tr) => tr.addEventListener('click', (e) => {
       if (e.target.closest('input, label, button, a')) return;
       editMemberModal(members.find((m) => m.id === tr.dataset.rowMember), true, reload);
+    }));
+    $$('[data-move]', root).forEach((b) => b.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const me = members.find((m) => m.id === b.dataset.move);
+      const group = members.filter((m) => m.position === me.position).sort(rankSort);
+      const i = group.indexOf(me); const j = i + parseInt(b.dataset.dir, 10);
+      if (j < 0 || j >= group.length) return toast('같은 직위 안에서만 움직일 수 있습니다.');
+      [group[i], group[j]] = [group[j], group[i]];
+      b.disabled = true;
+      for (let k = 0; k < group.length; k++) {
+        const want = (k + 1) * 10;
+        if (group[k].sort_order !== want) {
+          const r = await sb.from('members').update({ sort_order: want }).eq('id', group[k].id);
+          if (r.error) { toast(errMsg(r.error), 'err'); return reload(); }
+        }
+      }
+      reload();
     }));
     $('#member-search').addEventListener('input', (e) => {
       const q = e.target.value.trim().toLowerCase();
