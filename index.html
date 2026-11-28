@@ -3,14 +3,14 @@ layout: default
 page_id: home
 ---
 <section class="hero">
-  <p class="eyebrow">{{ site.university }}</p>
+  <p class="eyebrow">{{ site.eyebrow | default: site.university }}</p>
   <h1>{{ site.title_en }}</h1>
   <p class="hero-sub">{{ site.intro }}</p>
 </section>
 
 <section class="section">
-  <h2 class="section-title">연구 분야</h2>
-  <div class="grid grid-3">
+  <div class="section-head"><h2 class="section-title">연구 분야</h2><a class="more" href="{{ '/about/' | relative_url }}#about_research">자세히 →</a></div>
+  <div class="grid grid-areas">
     {% for area in site.research_areas %}
     <div class="card area"><h3>{{ area.title }}</h3><p>{{ area.desc }}</p></div>
     {% endfor %}

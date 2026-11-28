@@ -276,3 +276,4 @@ body.modal-open { overflow: hidden; }
 .prose h3:first-child { margin-top: 0; }
 .prose ul { margin: 0 0 12px; padding-left: 20px; }
 .prose li { margin: 3px 0; }
+.grid-areas { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
