@@ -291,7 +291,6 @@
     { name: 'name_en', label: '영문 이름', placeholder: 'Gildong Hong' },
     { name: 'position', label: '직위', type: 'select', options: ALL_POSITIONS, required: true },
     { name: 'email', label: '연구용 이메일', type: 'email' },
-    { name: 'research', label: '연구 분야', placeholder: '보행 분석, 낙상 예방', wide: true },
     { name: 'education', label: '학력', type: 'textarea', rows: 3, wide: true, placeholder: 'M.S., 경희대학교 체육학과 (2025)\nB.S., 경희대학교 (2023)', help: '한 줄에 하나씩 적어 주세요.' },
     { name: 'bio', label: '자기소개', type: 'textarea', wide: true, help: '2~3문장을 권장합니다.' },
     { name: 'photo_url', label: '프로필 사진', type: 'photo', square: true, wide: true, help: '정사각형으로 자동으로 잘리고 크기가 줄어듭니다.' },
@@ -359,22 +358,31 @@
   }
 
   // ------------------------------------------------------------------ pieces
-  function memberCard(m) {
+  function memberCard(m, pubsByMember) {
+    const myPubs = (pubsByMember && pubsByMember[m.id]) || [];
     const links = [];
     if (m.email) links.push(`<a href="mailto:${esc(m.email)}">${esc(m.email)}</a>`);
     if (m.orcid) links.push(`<a href="https://orcid.org/${esc(m.orcid)}" target="_blank" rel="noopener">ORCID</a>`);
     if (safeUrl(m.scholar_url)) links.push(`<a href="${esc(safeUrl(m.scholar_url))}" target="_blank" rel="noopener">Google Scholar</a>`);
     if (safeUrl(m.homepage)) links.push(`<a href="${esc(safeUrl(m.homepage))}" target="_blank" rel="noopener">홈페이지</a>`);
-    links.push(`<a href="${link('/publications/')}?member=${esc(m.slug)}">논문</a>`);
     const editable = Auth.admin() || (Auth.approved() && m.user_id === Auth.uid());
+    const pubsHTML = myPubs.length ? `<div class="member-pubs">
+        <div class="member-pubs-head">관련 논문 <span class="count">${myPubs.length}</span></div>
+        <ul>${myPubs.slice(0, 3).map((p) => {
+          const u = safeUrl(p.url) || (p.doi ? 'https://doi.org/' + p.doi : '');
+          const t = esc(p.title) + (p.year ? ` <span class="muted">(${esc(p.year)})</span>` : '');
+          return `<li>${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${t}</a>` : t}</li>`;
+        }).join('')}</ul>
+        <a class="more small" href="${link('/publications/')}?member=${esc(m.slug)}">${myPubs.length > 3 ? `전체 ${myPubs.length}편 보기 →` : '논문 페이지에서 보기 →'}</a>
+      </div>` : '';
     return `<article class="card member${m.visible === false ? ' is-hidden' : ''}" id="${esc(m.slug)}">
       <div class="member-photo"><img src="${esc(imgUrl(m.photo_url) || PLACEHOLDER)}" alt="${esc(m.name)}" loading="lazy"></div>
       <div class="member-body">
         <h3>${esc(m.name)}${m.name_en ? ` <span class="name-en">${esc(m.name_en)}</span>` : ''}</h3>
-        ${m.research ? `<p class="member-research">${esc(m.research)}</p>` : ''}
         ${m.education ? `<ul class="member-edu">${m.education.split('\n').map((x) => x.trim()).filter(Boolean).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
         ${m.bio ? `<p class="member-bio">${nl2br(m.bio)}</p>` : ''}
         <div class="member-links">${links.join('')}</div>
+        ${pubsHTML}
         ${editable ? `<button class="link-btn" data-edit-member="${esc(m.id)}">수정</button>` : ''}
       </div>
     </article>`;
@@ -533,7 +541,11 @@
   // 구성원 -----------------------------------------------------------
   pages.members = async function () {
     const root = $('#app');
-    const members = (await load('members')).filter((m) => m.visible !== false || Auth.admin());
+    const [membersAll, pubsAll] = await Promise.all([load('members'), load('publications')]);
+    const members = membersAll.filter((m) => m.visible !== false || Auth.admin());
+    const pubsByMember = {};
+    sortPubs(pubsAll.filter((p) => !p.hidden)).forEach((p) => (p.member_ids || []).forEach((id) => { (pubsByMember[id] = pubsByMember[id] || []).push(p); }));
+    const card = (m) => memberCard(m, pubsByMember);
     const sortCur = (a, b) => (a.sort_order || 100) - (b.sort_order || 100) || byKo(a.name, b.name);
     let html = notConfiguredNote();
     html += `<div class="page-head"><h1>구성원</h1><div class="page-actions">` +
@@ -542,10 +554,10 @@
       `</div></div>`;
     POSITIONS.forEach((pos) => {
       const g = members.filter((m) => m.position === pos).sort(sortCur);
-      if (g.length) html += `<section class="section"><h2 class="section-title">${esc(pos)} <span class="muted">${esc(POSITION_EN[pos] || '')}</span></h2><div class="grid grid-members">${g.map(memberCard).join('')}</div></section>`;
+      if (g.length) html += `<section class="section"><h2 class="section-title">${esc(pos)} <span class="muted">${esc(POSITION_EN[pos] || '')}</span></h2><div class="grid grid-members">${g.map(card).join('')}</div></section>`;
     });
     const others = members.filter((m) => !ALL_POSITIONS.includes(m.position)).sort(sortCur);
-    if (others.length) html += `<section class="section"><h2 class="section-title">기타</h2><div class="grid grid-members">${others.map(memberCard).join('')}</div></section>`;
+    if (others.length) html += `<section class="section"><h2 class="section-title">기타</h2><div class="grid grid-members">${others.map(card).join('')}</div></section>`;
     const alumni = members.filter((m) => m.position === '졸업생');
     if (alumni.length) {
       html += `<section class="section alumni"><h2 class="section-title">졸업생 <span class="muted">Alumni</span></h2>`;

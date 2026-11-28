@@ -277,3 +277,9 @@ body.modal-open { overflow: hidden; }
 .prose ul { margin: 0 0 12px; padding-left: 20px; }
 .prose li { margin: 3px 0; }
 .grid-areas { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+.member-pubs { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); font-size: .84rem; }
+.member-pubs-head { font-weight: 600; color: var(--ink); margin-bottom: 4px; }
+.member-pubs-head .count { font-size: .7rem; }
+.member-pubs ul { margin: 0 0 6px; padding-left: 16px; color: var(--ink-2); }
+.member-pubs li { margin: 3px 0; line-height: 1.45; }
+.member-pubs li a { color: var(--ink); }
