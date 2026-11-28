@@ -1259,7 +1259,7 @@
     return vals;
   }
 
-  document.addEventListener('DOMContentLoaded', async () => {
+  async function boot() {
     applyContact().catch(() => {});
     $$('img[data-hide-on-error]').forEach((img) => {
       const hide = () => img.remove();
@@ -1275,7 +1275,8 @@
         const app = $('#app'); if (app) app.insertAdjacentHTML('afterbegin', `<p class="notice">불러오는 중 오류가 발생했습니다: ${esc(errMsg(e))}</p>`);
       }
     }
-  });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 
   window.Lab = { sb, Auth, load };
 })();
