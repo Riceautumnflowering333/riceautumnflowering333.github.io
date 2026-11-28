@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.crossref.org; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.crossref.org https://pub.orcid.org https://api.semanticscholar.org; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <title>{% if page.title %}{{ page.title }} | {% endif %}{{ site.title }}</title>
   <meta name="description" content="{{ site.description }}">
@@ -28,7 +28,7 @@
       <input type="checkbox" id="nav-toggle" class="nav-toggle" aria-label="메뉴">
       <label for="nav-toggle" class="nav-toggle-label"><span></span></label>
       <nav class="site-nav">
-        {% assign nav = "/|홈,/about/|소개,/members/|구성원,/publications/|논문,/gallery/|갤러리,/equipment/|장비" | split: "," %}
+        {% assign nav = "/|홈,/about/|소개,/members/|구성원,/publications/|논문,/news/|소식,/equipment/|장비" | split: "," %}
         {% for item in nav %}
           {% assign parts = item | split: "|" %}
           <a href="{{ parts[0] | relative_url }}" {% if page.url == parts[0] %}class="active"{% endif %}>{{ parts[1] }}</a>

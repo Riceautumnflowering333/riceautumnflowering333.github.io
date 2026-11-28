@@ -18,6 +18,7 @@
   const DEGREES = [['박사', 'Ph.D.'], ['석사', 'M.S.'], ['박사후연구원', 'Postdoc'], ['연구원', 'Researcher'], ['학사', 'B.S.']];
   const CATEGORIES = ['모션캡처', '힘·압력 측정', '근전도', 'IMU·웨어러블', '컴퓨터·소프트웨어', '기타'];
   const STATUSES = ['사용 가능', '대여 중', '점검·수리 중', '사용 중지'];
+  const NEWS_CATEGORIES = ['공지', '논문', '수상', '학회·발표', '행사', '기타'];
   const STATUS_CLASS = { '사용 가능': 'ok', '대여 중': 'busy', '점검·수리 중': 'warn', '사용 중지': 'off' };
 
   const configured = !!(C.supabaseUrl && C.supabaseKey && !/YOUR-PROJECT/.test(C.supabaseUrl));
@@ -298,8 +299,8 @@
     { name: 'bio', label: '자기소개', type: 'textarea', wide: true, help: '2~3문장을 권장합니다.' },
     { name: 'photo_url', label: '프로필 사진', type: 'photo', square: true, wide: true, help: '정사각형으로 자동으로 잘리고 크기가 줄어듭니다.' },
     { section: '논문 자동 수집' , note: '등록해 두면 매주 논문이 자동으로 추가됩니다.' },
-    { name: 'orcid', label: 'ORCID', placeholder: '0000-0002-1825-0097', help: 'orcid.org 에서 무료로 만들 수 있습니다.' },
-    { name: 'semantic_scholar', label: 'Semantic Scholar 저자 ID (선택)', placeholder: '숫자 또는 저자 페이지 주소' },
+    { name: 'orcid', label: 'ORCID', placeholder: '0000-0002-1825-0097', help: '모르면 영문 이름을 적고 "찾기"를 누르세요. 없으면 orcid.org 에서 무료로 만들 수 있습니다.' },
+    { name: 'semantic_scholar', label: 'Semantic Scholar 저자 ID (선택)', placeholder: '숫자 또는 저자 페이지 주소', help: '"찾기"로 고르면 ORCID에 없는 논문까지 가져옵니다.' },
     { name: 'scholar_url', label: 'Google Scholar 주소 (선택)', placeholder: 'https://scholar.google.com/…' },
     { name: 'homepage', label: '개인 홈페이지 (선택)', placeholder: 'https://' },
     { section: '졸업생 정보', note: '직위를 "졸업생"으로 바꿀 때 함께 적어 주세요.' },
@@ -351,13 +352,67 @@
     return res.data;
   }
 
+  // ORCID / Semantic Scholar 찾기: 영문 이름으로 검색해서 고르면 칸이 채워짐
+  function attachIdFinders(form) {
+    const add = (fieldName, label, search) => {
+      const inp = form.elements[fieldName];
+      if (!inp) return;
+      const field = inp.closest('.field');
+      const btn = document.createElement('button');
+      btn.type = 'button'; btn.className = 'btn btn-ghost btn-sm'; btn.textContent = '찾기';
+      field.querySelector('label').appendChild(btn);
+      const panel = document.createElement('div');
+      panel.className = 'finder'; panel.hidden = true;
+      field.appendChild(panel);
+      btn.addEventListener('click', async () => {
+        const en = (form.elements.name_en && form.elements.name_en.value.trim()) || '';
+        const name = en || (form.elements.name && form.elements.name.value.trim()) || '';
+        if (!en) { toast('영문 이름을 먼저 적어 주세요. (예: Gildong Hong)', 'err'); if (form.elements.name_en) form.elements.name_en.focus(); return; }
+        panel.hidden = false; panel.innerHTML = '<p class="muted small">찾는 중…</p>';
+        try {
+          const list = await search(name);
+          if (!list.length) { panel.innerHTML = `<p class="muted small">"${esc(name)}"(으)로 찾은 ${label} 기록이 없습니다. 영문 이름 철자를 확인하거나 비워 두세요.</p>`; return; }
+          panel.innerHTML = `<p class="small muted">본인을 고르세요 (소속·논문으로 확인):</p>` + list.map((x, i) =>
+            `<button type="button" class="finder-item" data-i="${i}"><strong>${esc(x.title)}</strong><span>${esc(x.sub)}</span></button>`).join('') +
+            `<button type="button" class="link-btn small" data-close-finder>닫기</button>`;
+          $$('.finder-item', panel).forEach((b) => b.addEventListener('click', () => {
+            inp.value = list[+b.dataset.i].id; panel.hidden = true; toast(`${label}를 채웠습니다. 저장을 눌러 주세요.`, 'ok');
+          }));
+          $('[data-close-finder]', panel).addEventListener('click', () => { panel.hidden = true; });
+        } catch (e) { panel.innerHTML = `<p class="muted small">검색에 실패했습니다. 잠시 후 다시 시도해 주세요.</p>`; }
+      });
+    };
+    add('orcid', 'ORCID', async (name) => {
+      const parts = name.split(/\s+/);
+      const q = parts.length >= 2 ? `given-names:${parts.slice(0, -1).join(' ')} AND family-name:${parts[parts.length - 1]}` : name;
+      const r = await fetch('https://pub.orcid.org/v3.0/expanded-search/?rows=10&q=' + encodeURIComponent(q), { headers: { Accept: 'application/json' } });
+      if (!r.ok) throw new Error(r.status);
+      const d = await r.json();
+      return (d['expanded-result'] || []).map((x) => ({
+        id: x['orcid-id'], title: `${x['given-names'] || ''} ${x['family-names'] || ''} · ${x['orcid-id']}`,
+        sub: (x['institution-name'] || []).slice(0, 3).join(', ') || '소속 정보 없음',
+        khu: (x['institution-name'] || []).some((n) => /kyung\s*hee|경희/i.test(n)),
+      })).sort((a, b) => (b.khu ? 1 : 0) - (a.khu ? 1 : 0));
+    });
+    add('semantic_scholar', 'Semantic Scholar ID', async (name) => {
+      const r = await fetch('https://api.semanticscholar.org/graph/v1/author/search?limit=8&fields=name,paperCount,papers.title,papers.year&query=' + encodeURIComponent(name));
+      if (!r.ok) throw new Error(r.status);
+      const d = await r.json();
+      return (d.data || []).filter((a) => a.paperCount > 0).map((a) => {
+        const ps = (a.papers || []).slice().sort((x, y) => (y.year || 0) - (x.year || 0)).slice(0, 2);
+        return { id: a.authorId, title: `${a.name} · 논문 ${a.paperCount}편`, sub: ps.map((p) => `${p.year || ''} ${p.title || ''}`).join(' / ') || '-' };
+      });
+    });
+  }
+
   function editMemberModal(member, admin, after) {
     openModal(member && member.id ? `${member.name} 정보 수정` : '구성원 추가', formHTML(memberFields(admin), member || { position: '석사과정' }),
       async (form) => { await saveMember(form, member, admin); toast('저장했습니다.', 'ok'); if (after) after(); },
       admin && member && member.id ? {
+        onOpen: attachIdFinders,
         danger: { label: '구성원 삭제', confirm: `${member.name} 님을 홈페이지에서 완전히 삭제할까요? (계정은 남습니다)`,
           action: async () => { const r = await sb.from('members').delete().eq('id', member.id); if (r.error) throw r.error; toast('삭제했습니다.'); if (after) after(); } },
-      } : null);
+      } : { onOpen: attachIdFinders });
   }
 
   // ------------------------------------------------------------------ pieces
@@ -422,6 +477,17 @@
 
   function sortPubs(pubs) {
     return pubs.slice().sort((a, b) => (b.year || 0) - (a.year || 0) || byKo(a.title, b.title));
+  }
+
+  function sortNews(items) {
+    return items.slice().sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || String(b.date).localeCompare(String(a.date)) || String(b.created_at).localeCompare(String(a.created_at)));
+  }
+  function newsRow(g) {
+    const img = (g.images || []).map(imgUrl).find(Boolean);
+    return `<li><a href="${link('/news/')}#g-${esc(g.id)}">
+      ${img ? `<img src="${esc(img)}" alt="" loading="lazy">` : ''}
+      <span class="news-row-text"><span class="news-meta">${g.pinned ? '<span class="badge pin">고정</span>' : ''}<span class="badge cat-${esc(g.category || '행사')}">${esc(g.category || '행사')}</span><span class="muted">${esc(g.date)}</span></span>
+      <strong>${esc(g.title)}</strong></span></a></li>`;
   }
 
   function emptyBox(msg) { return `<p class="empty">${esc(msg)}</p>`; }
@@ -530,13 +596,11 @@
     const recent = sortPubs(pubs.filter((p) => !p.hidden)).slice(0, 5);
     pubBox.innerHTML = recent.length ? `<ol class="pub-list">${recent.map((p) => pubItem(p, mm)).join('')}</ol>`
       : emptyBox('아직 등록된 논문이 없습니다.');
-    const galBox = $('#home-gallery');
-    const g = gallery.slice().sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 3);
-    if (g.length) {
-      galBox.innerHTML = g.map((x) => `<a class="card photo-card" href="${link('/gallery/')}#g-${esc(x.id)}">
-          ${x.images && imgUrl(x.images[0]) ? `<img src="${esc(imgUrl(x.images[0]))}" alt="${esc(x.title)}" loading="lazy">` : ''}
-          <div class="photo-meta"><strong>${esc(x.title)}</strong><span>${esc(x.date)}</span></div></a>`).join('');
-      $('#home-gallery-section').hidden = false;
+    const box = $('#home-news');
+    const news = sortNews(gallery).slice(0, 5);
+    if (news.length) {
+      box.innerHTML = `<ul class="news-list">${news.map(newsRow).join('')}</ul>`;
+      $('#home-news-section').hidden = false;
     }
   };
 
@@ -696,53 +760,80 @@
     $$('[data-edit-pub]', root).forEach((b) => b.addEventListener('click', () => pubModal(pubs.find((p) => p.id === b.dataset.editPub), members, reload)));
   };
 
-  // 갤러리 -----------------------------------------------------------
-  pages.gallery = async function () {
+  // 소식 -------------------------------------------------------------
+  pages.news = async function () {
     const root = $('#app');
-    const items = (await load('gallery')).sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.created_at).localeCompare(String(a.created_at)));
-    let html = notConfiguredNote() + `<div class="page-head"><h1>갤러리</h1><div class="page-actions">` +
-      (Auth.approved() ? `<button class="btn btn-primary" data-add-gallery>사진 올리기</button>` : '') + `</div></div>`;
-    if (!items.length) html += emptyBox('아직 사진이 없습니다.');
+    const items = sortNews(await load('gallery'));
+    const cats = NEWS_CATEGORIES.filter((c) => items.some((g) => (g.category || '행사') === c));
+    let html = notConfiguredNote() + `<div class="page-head"><h1>소식</h1><div class="page-actions">` +
+      (Auth.approved() ? `<button class="btn btn-primary" data-add-news>소식 올리기</button>` : '') + `</div></div>
+      <p class="hint">논문 게재, 수상, 학회 발표, 연구실 행사와 공지(연구생 모집 등)를 전합니다.</p>`;
+    if (cats.length > 1) html += `<div class="filter-bar" id="news-filter"><button class="chip active" data-cat="">전체</button>${cats.map((c) => `<button class="chip" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}</div>`;
+    if (!items.length) html += emptyBox('아직 소식이 없습니다.');
     items.forEach((g) => {
       const mine = Auth.admin() || (Auth.approved() && g.created_by === Auth.uid());
-      html += `<section class="gallery-item" id="g-${esc(g.id)}">
-        <div class="gallery-head"><h2>${esc(g.title)}</h2><span class="muted">${esc(g.date)}</span>
-          ${mine ? `<button class="link-btn" data-del-gallery="${esc(g.id)}">삭제</button>` : ''}</div>
-        ${g.description ? `<p>${nl2br(g.description)}</p>` : ''}
-        <div class="gallery-grid">${(g.images || []).map(imgUrl).filter(Boolean).map((src) => `<a href="${esc(src)}" target="_blank" rel="noopener"><img src="${esc(src)}" alt="${esc(g.title)}" loading="lazy"></a>`).join('')}</div>
-      </section>`;
+      const imgs = (g.images || []).map(imgUrl).filter(Boolean);
+      html += `<article class="news-item card${g.pinned ? ' pinned' : ''}" id="g-${esc(g.id)}" data-cat="${esc(g.category || '행사')}">
+        <div class="news-meta">${g.pinned ? '<span class="badge pin">고정</span>' : ''}<span class="badge cat-${esc(g.category || '행사')}">${esc(g.category || '행사')}</span><span class="muted">${esc(g.date)}</span>
+          ${mine ? `<span class="spacer"></span><button class="link-btn" data-edit-news="${esc(g.id)}">수정</button>` : ''}</div>
+        <h2>${esc(g.title)}</h2>
+        ${g.description ? `<div class="prose-inline">${richText(g.description)}</div>` : ''}
+        ${imgs.length ? `<div class="gallery-grid">${imgs.map((src) => `<a href="${esc(src)}" target="_blank" rel="noopener"><img src="${esc(src)}" alt="${esc(g.title)}" loading="lazy"></a>`).join('')}</div>` : ''}
+      </article>`;
     });
     root.innerHTML = html;
     if (location.hash) { const t = document.getElementById(location.hash.slice(1)); if (t) t.scrollIntoView(); }
-    const reload = () => pages.gallery();
-    const add = $('[data-add-gallery]', root);
-    if (add) add.addEventListener('click', () => {
-      const fields = [
-        { name: 'title', label: '제목', required: true, wide: true, placeholder: '2026 추계학술대회' },
-        { name: 'date', label: '날짜', type: 'date', required: true },
-        { name: 'photos', label: '사진 (여러 장 가능)', type: 'files', required: true },
-        { name: 'description', label: '설명 (선택)', type: 'textarea', wide: true, rows: 3 },
-      ];
-      openModal('사진 올리기', formHTML(fields, { date: new Date().toISOString().slice(0, 10) }), async (form) => {
-        const v = readForm(form, fields);
-        if (!v.photos.length) throw new Error('사진을 한 장 이상 골라 주세요.');
-        const btn = $('button[type=submit]', form);
-        const urls = [];
-        for (let i = 0; i < v.photos.length; i++) {
-          btn.textContent = `업로드 중 ${i + 1}/${v.photos.length}`;
-          urls.push(await uploadImage(v.photos[i], 'gallery', { max: 1600 }));
-        }
-        const r = await sb.from('gallery').insert({ title: v.title, date: v.date, description: v.description, images: urls });
-        if (r.error) throw r.error;
-        toast('게시했습니다.', 'ok'); reload();
-      }, { submit: '게시' });
-    });
-    $$('[data-del-gallery]', root).forEach((b) => b.addEventListener('click', async () => {
-      if (!confirm('이 게시물을 삭제할까요?')) return;
-      const r = await sb.from('gallery').delete().eq('id', b.dataset.delGallery);
-      if (r.error) toast(errMsg(r.error), 'err'); else { toast('삭제했습니다.'); reload(); }
+    $$('#news-filter .chip', root).forEach((c) => c.addEventListener('click', () => {
+      $$('#news-filter .chip', root).forEach((x) => x.classList.toggle('active', x === c));
+      $$('.news-item', root).forEach((a) => { a.style.display = !c.dataset.cat || a.dataset.cat === c.dataset.cat ? '' : 'none'; });
     }));
+    const reload = () => pages.news();
+    const add = $('[data-add-news]', root);
+    if (add) add.addEventListener('click', () => newsModal(null, reload));
+    $$('[data-edit-news]', root).forEach((b) => b.addEventListener('click', () => newsModal(items.find((g) => g.id === b.dataset.editNews), reload)));
   };
+
+  function newsModal(g, after) {
+    const cats = Auth.admin() ? NEWS_CATEGORIES : NEWS_CATEGORIES.filter((c) => c !== '공지');
+    const fields = [
+      { name: 'category', label: '분류', type: 'select', options: cats, required: true },
+      { name: 'date', label: '날짜', type: 'date', required: true },
+      { name: 'title', label: '제목', required: true, wide: true, placeholder: '예: 박주호 연구원 논문 Gait & Posture 게재 승인' },
+      { name: 'description', label: '내용 (선택)', type: 'textarea', wide: true, rows: 6, help: '빈 줄로 문단을 나눕니다. "- 목록" 형식을 쓸 수 있습니다.' },
+      { name: 'photos', label: g && (g.images || []).length ? `사진 추가 (현재 ${(g.images || []).length}장)` : '사진 (선택, 여러 장 가능)', type: 'files', wide: true },
+    ];
+    const vals = g || { category: '논문', date: new Date().toISOString().slice(0, 10) };
+    const danger = g ? {
+      label: '삭제', confirm: '이 소식을 삭제할까요?',
+      action: async () => { const r = await sb.from('gallery').delete().eq('id', g.id); if (r.error) throw r.error; toast('삭제했습니다.'); after(); },
+    } : null;
+    openModal(g ? '소식 수정' : '소식 올리기', formHTML(fields, vals), async (form) => {
+      const v = readForm(form, fields);
+      const btn = $('button[type=submit]', form);
+      let images = g ? (g.images || []).slice() : [];
+      if (form.elements.clear_images && form.elements.clear_images.checked) images = [];
+      for (let i = 0; i < v.photos.length; i++) {
+        btn.textContent = `사진 업로드 ${i + 1}/${v.photos.length}`;
+        images.push(await uploadImage(v.photos[i], 'news', { max: 1600 }));
+      }
+      const row = { category: v.category, date: v.date, title: v.title, description: v.description, images };
+      if (Auth.admin()) row.pinned = !!(form.elements.pinned && form.elements.pinned.checked);
+      const res = g ? await sb.from('gallery').update(row).eq('id', g.id).select().maybeSingle()
+        : await sb.from('gallery').insert(row).select().maybeSingle();
+      if (res.error) throw res.error;
+      if (!res.data) throw new Error('저장되지 않았습니다. 권한을 확인해 주세요.');
+      toast('게시했습니다.', 'ok'); after();
+    }, {
+      danger, submit: g ? '저장' : '게시',
+      onOpen(form) {
+        const extra = document.createElement('div');
+        extra.className = 'field wide';
+        extra.innerHTML = (g && (g.images || []).length ? `<label class="check"><input type="checkbox" name="clear_images"> 기존 사진 모두 지우기</label>` : '') +
+          (Auth.admin() ? `<label class="check"><input type="checkbox" name="pinned"${g && g.pinned ? ' checked' : ''}> 맨 위에 고정 (공지 등)</label>` : '');
+        if (extra.innerHTML) form.querySelector('.form-error').before(extra);
+      },
+    });
+  }
 
   // 장비 -------------------------------------------------------------
   function equipModal(e, after) {
@@ -930,7 +1021,7 @@
         ${myPubs.length ? `<ol class="pub-list">${myPubs.map((p) => pubItem(p, mm)).join('')}</ol>` : emptyBox('아직 연결된 논문이 없습니다. ORCID를 등록하거나 논문 페이지에서 직접 등록하세요.')}
       </section>
       <section class="section"><h2 class="section-title">바로가기</h2>
-        <div class="quick-links"><a class="card quick" href="${link('/gallery/')}">📷 갤러리 사진 올리기</a><a class="card quick" href="${link('/equipment/')}">🔧 장비 등록·상태 변경</a><a class="card quick" href="${link('/publications/')}">📄 논문 등록</a></div>
+        <div class="quick-links"><a class="card quick" href="${link('/news/')}">📰 소식 올리기 (논문 게재·수상·학회)</a><a class="card quick" href="${link('/equipment/')}">🔧 장비 등록·상태 변경</a><a class="card quick" href="${link('/publications/')}">📄 논문 등록</a></div>
       </section>
       <section class="section"><h2 class="section-title">계정 · 비밀번호 변경</h2>
         ${Auth.account.must_change_password ? '<p class="notice">임시 비밀번호로 로그인했습니다. 지금 새 비밀번호를 정해 주세요.</p>' : ''}
@@ -941,6 +1032,7 @@
         </form></section>`;
     bindPhotoPreview(root);
     const f = $('#my-form');
+    attachIdFinders(f);
     f.addEventListener('submit', async (e) => {
       e.preventDefault();
       if (!f.reportValidity()) return;

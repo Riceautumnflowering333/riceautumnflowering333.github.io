@@ -286,3 +286,28 @@ body.modal-open { overflow: hidden; }
 .order-cell { white-space: nowrap; width: 1%; }
 .order-btn { font-size: .75rem; padding: 2px 6px; color: var(--ink-2); }
 .order-btn:hover { color: var(--accent); }
+/* 소식 */
+.news-item { padding: 20px 22px; margin-top: 16px; }
+.news-item.pinned { border-color: var(--accent); }
+.news-item h2 { font-size: 1.15rem; margin: 8px 0 6px; }
+.news-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: .85rem; }
+.prose-inline p { margin: 0 0 8px; color: var(--ink-2); }
+.prose-inline ul { margin: 0 0 8px; padding-left: 18px; color: var(--ink-2); }
+.prose-inline h3 { font-size: .98rem; margin: 10px 0 4px; }
+.badge.pin { background: var(--accent); color: #fff; }
+.badge.cat-공지 { background: #fdf0f0; color: #b42318; }
+.badge.cat-논문 { background: #e8f0fe; color: #1a56c4; }
+.badge.cat-수상 { background: #fff4de; color: #a35d00; }
+.badge.cat-학회·발표 { background: #e5f6ec; color: #17803d; }
+.news-list { list-style: none; padding: 0; margin: 0; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.news-list li + li { border-top: 1px solid var(--line); }
+.news-list a { display: flex; gap: 14px; align-items: center; padding: 14px 16px; color: var(--ink); }
+.news-list a:hover { background: var(--bg-2); text-decoration: none; }
+.news-list img { width: 64px; height: 48px; object-fit: cover; border-radius: 8px; flex: 0 0 64px; }
+.news-row-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.news-row-text strong { font-weight: 600; }
+.finder { margin-top: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-2); display: flex; flex-direction: column; gap: 6px; }
+.finder-item { text-align: left; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; cursor: pointer; font: inherit; display: flex; flex-direction: column; gap: 2px; }
+.finder-item:hover { border-color: var(--accent); }
+.finder-item strong { font-size: .88rem; }
+.finder-item span { font-size: .78rem; color: var(--ink-2); }
