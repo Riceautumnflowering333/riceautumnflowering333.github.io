@@ -447,7 +447,7 @@ details.news-item[data-empty] > summary { cursor: default; }
 .brand-text { min-width: 0; }
 .brand-en { overflow: hidden; text-overflow: ellipsis; }
 @media (min-width: 761px) { .site-nav a { padding-left: 9px; padding-right: 9px; } .brand-en { font-size: .74rem; letter-spacing: 0; } }
-@media (max-width: 1180px) { .brand-dept { display: none; } }
+
 /* 모바일 가독성: 한글은 단어 단위로 줄바꿈, 직접 넣은 줄바꿈은 좁은 화면에서는 무시(자연스럽게 흐르게) */
 body { word-break: keep-all; overflow-wrap: break-word; }
 p, li { text-wrap: pretty; }
@@ -469,3 +469,8 @@ h1, h2, h3 { text-wrap: balance; }
 .member:not(.member-wide) h3 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: min(1.08rem, calc((100cqi - 120px) / 13)); }
 .member:not(.member-wide) h3 .name-en { font-size: .8em; }
 .member:not(.member-wide) h3 .pos-tag { font-size: .68em; }
+
+/* 영어 화면 상단 소속: 대학 / 학과 두 줄 */
+.brand-dept { display: block; }
+.brand-en { overflow: visible; text-overflow: clip; }
+@media (max-width: 640px) { .brand-en { max-width: none; } .brand-en, .brand-dept { overflow: hidden; text-overflow: ellipsis; } }
