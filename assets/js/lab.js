@@ -492,7 +492,7 @@
     if (m.email) links.push(`<a href="mailto:${esc(m.email)}">${esc(m.email)}</a>`);
     if (safeUrl(m.homepage)) links.push(`<a href="${esc(safeUrl(m.homepage))}" target="_blank" rel="noopener">${tr('홈페이지', 'Homepage')}</a>`);
     const editable = Auth.admin() || (Auth.approved() && m.user_id === Auth.uid());
-    const n = wide ? 5 : 1;
+    const n = wide ? 5 : 2;
     const kind = (p) => (p.pub_type === 'conference' ? (presLabel(p.presentation) || 'Conference') : PUB_TYPES[typeOf(p)]);
     const pubsHTML = !myPubs.length ? `<div class="member-pubs"><div class="member-pubs-head">${tr('최근 연구 실적', 'Recent work')}</div><p class="muted small">${tr('아직 등록된 실적이 없습니다.', 'Nothing listed yet.')}</p></div>` : `<div class="member-pubs">
         <div class="member-pubs-head">${tr('최근 연구 실적', 'Recent work')} <span class="count">${myPubs.length}</span></div>
