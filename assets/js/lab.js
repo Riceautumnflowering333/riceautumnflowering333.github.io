@@ -365,7 +365,6 @@
     const myPubs = (pubsByMember && pubsByMember[m.id]) || [];
     const links = [];
     if (m.email) links.push(`<a href="mailto:${esc(m.email)}">${esc(m.email)}</a>`);
-    if (m.orcid) links.push(`<a href="https://orcid.org/${esc(m.orcid)}" target="_blank" rel="noopener">ORCID</a>`);
     if (safeUrl(m.scholar_url)) links.push(`<a href="${esc(safeUrl(m.scholar_url))}" target="_blank" rel="noopener">Google Scholar</a>`);
     if (safeUrl(m.homepage)) links.push(`<a href="${esc(safeUrl(m.homepage))}" target="_blank" rel="noopener">홈페이지</a>`);
     const editable = Auth.admin() || (Auth.approved() && m.user_id === Auth.uid());
