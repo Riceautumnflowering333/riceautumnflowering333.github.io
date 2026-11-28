@@ -379,6 +379,18 @@
   }
 
   // ORCID / Semantic Scholar 찾기: 영문 이름으로 검색해서 고르면 칸이 채워짐
+  // 이메일이 ORCID에 공개돼 있으면 그 이메일로 ORCID를 바로 찾습니다 (정확히 한 명일 때만)
+  async function orcidByEmail(email) {
+    email = String(email || '').trim();
+    if (!/^[^@\s"]+@[^@\s"]+\.[^@\s"]+$/.test(email)) return null;
+    try {
+      const r = await fetch('https://pub.orcid.org/v3.0/expanded-search/?rows=2&q=' + encodeURIComponent(`email:"${email}"`), { headers: { Accept: 'application/json' } });
+      if (!r.ok) return null;
+      const d = await r.json(); const x = d['expanded-result'] || [];
+      return x.length === 1 && /^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$/.test(x[0]['orcid-id']) ? { id: x[0]['orcid-id'], name: `${x[0]['given-names'] || ''} ${x[0]['family-names'] || ''}`.trim() } : null;
+    } catch (e) { return null; }
+  }
+
   function attachIdFinders(form) {
     autoCap(form.elements.name_en);
     const add = (fieldName, label, search) => {
@@ -412,14 +424,16 @@
     add('orcid', 'ORCID', async (name) => {
       const parts = name.split(/\s+/);
       const q = parts.length >= 2 ? `given-names:${parts.slice(0, -1).join(' ')} AND family-name:${parts[parts.length - 1]}` : name;
-      const r = await fetch('https://pub.orcid.org/v3.0/expanded-search/?rows=10&q=' + encodeURIComponent(q), { headers: { Accept: 'application/json' } });
+      const [byMail, r] = await Promise.all([orcidByEmail(form.elements.email && form.elements.email.value),
+        fetch('https://pub.orcid.org/v3.0/expanded-search/?rows=10&q=' + encodeURIComponent(q), { headers: { Accept: 'application/json' } })]);
       if (!r.ok) throw new Error(r.status);
       const d = await r.json();
-      return (d['expanded-result'] || []).map((x) => ({
+      const mailHit = byMail ? [{ id: byMail.id, title: `${byMail.name} · ${byMail.id}`, sub: '✓ 이메일이 일치하는 ORCID', khu: true }] : [];
+      return mailHit.concat((d['expanded-result'] || []).filter((x) => !byMail || x['orcid-id'] !== byMail.id).map((x) => ({
         id: x['orcid-id'], title: `${x['given-names'] || ''} ${x['family-names'] || ''} · ${x['orcid-id']}`,
         sub: (x['institution-name'] || []).slice(0, 3).join(', ') || '소속 정보 없음',
         khu: (x['institution-name'] || []).some((n) => /kyung\s*hee|경희/i.test(n)),
-      })).sort((a, b) => (b.khu ? 1 : 0) - (a.khu ? 1 : 0));
+      })).sort((a, b) => (b.khu ? 1 : 0) - (a.khu ? 1 : 0)));
     });
     add('semantic_scholar', 'Semantic Scholar ID', async (name) => {
       const r = await fetch('https://api.semanticscholar.org/graph/v1/author/search?limit=8&fields=name,paperCount,papers.title,papers.year&query=' + encodeURIComponent(name));
@@ -1193,6 +1207,15 @@
     bindPhotoPreview(root);
     const f = $('#my-form');
     attachIdFinders(f);
+    if (f.elements.orcid && !f.elements.orcid.value.trim()) {
+      orcidByEmail(Auth.session.user.email).then((hit) => {
+        if (!hit || f.elements.orcid.value.trim()) return;
+        f.elements.orcid.value = hit.id;
+        const note = document.createElement('p'); note.className = 'help ok-note';
+        note.textContent = `가입 이메일로 ORCID(${hit.id}, ${hit.name})를 찾아 채웠습니다. 본인이 맞으면 저장을 누르세요.`;
+        f.elements.orcid.closest('.field').appendChild(note);
+      });
+    }
     f.addEventListener('submit', async (e) => {
       e.preventDefault();
       if (!f.reportValidity()) return;
@@ -1294,7 +1317,18 @@
       if (act === 'unadmin' && id === Auth.uid() && !confirm('본인의 관리자 권한을 해제할까요?')) return;
       if (act === 'reject' && !confirm('이 계정을 거절/사용 중지할까요? (구성원 카드는 남습니다)')) return;
       const r = await sb.from('accounts').update(patch).eq('user_id', id);
-      if (r.error) toast(errMsg(r.error), 'err'); else { toast('변경했습니다.', 'ok'); if (id === Auth.uid()) { await refreshAuth(); renderAuthNav(); } reload(); }
+      if (r.error) { toast(errMsg(r.error), 'err'); return; }
+      toast('변경했습니다.', 'ok');
+      if (act === 'approve') {
+        const acc = accounts.find((a) => a.user_id === id);
+        const hit = acc && await orcidByEmail(acc.email);
+        if (hit) {
+          const u = await sb.from('members').update({ orcid: hit.id }).eq('user_id', id).eq('orcid', '').select('id');
+          if (!u.error && u.data && u.data.length) toast(`가입 이메일로 ORCID(${hit.id})를 찾아 연결했습니다.`, 'ok');
+        }
+      }
+      if (id === Auth.uid()) { await refreshAuth(); renderAuthNav(); }
+      reload();
     }));
     $$('[data-visible]', root).forEach((c) => c.addEventListener('change', async () => {
       const r = await sb.from('members').update({ visible: c.checked }).eq('id', c.dataset.visible);
