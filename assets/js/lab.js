@@ -1068,6 +1068,22 @@
       out.push({ title, authors: w[0] && !/대학교|학위논문|^(19|20)\d{2}/.test(w[0]) ? [w[0]] : [], year: year ? parseInt(year, 10) : null,
         thesis: true, degree: w.some((x) => /박사/.test(x)) ? 'doctoral' : w.some((x) => /석사/.test(x)) ? 'master' : '', url: '' });
     });
+    // "상세보기" 글자가 빠진 복사본: "제목 / 저자 / ○○대학교 대학원 / 연도 / 학위논문" 모양을 찾아냄
+    if (!out.length) {
+      const noise = /표지이미지|바구니|내서재|원문보기|대출|소장|^\d+\.$|^선택$|미리보기/;
+      L.forEach((line, i) => {
+        if (!/대학원$/.test(line) || i < 2) return;
+        const win = L.slice(i + 1, i + 4);
+        const y = win.find((x) => /^(19|20)\d{2}/.test(x));
+        if (!y || !win.some((x) => /학위논문/.test(x))) return;
+        const author = L[i - 1];
+        let k = i - 2; while (k >= 0 && noise.test(L[k])) k--;
+        if (k < 0) return;
+        const title = L[k].replace(/^\d+\.\s*/, '').replace(/\s*상세보기$/, '').replace(/\s*\[전자자료\]\s*/g, ' ').replace(/^\(The\)\s*/i, 'The ').replace(/^\(A\)\s*/i, 'A ').trim();
+        if (title.length < 4) return;
+        out.push({ title, authors: [author], year: parseInt(y.slice(0, 4), 10), thesis: true, degree: '', url: '' });
+      });
+    }
     // 상세정보 화면을 복사한 경우: "서명/저자사항 제목 / 저자 저", "발행사항 … 2024", "학위논문주기 학위논문(석사)"
     if (!out.length) {
       const T = String(text).replace(/\r/g, '');
