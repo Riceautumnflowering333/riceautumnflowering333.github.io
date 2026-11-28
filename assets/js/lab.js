@@ -476,16 +476,16 @@
     const editable = Auth.admin() || (Auth.approved() && m.user_id === Auth.uid());
     const n = wide ? 6 : 3;
     const kind = (p) => (p.pub_type === 'conference' ? (presLabel(p.presentation) || 'Conference') : PUB_TYPES[typeOf(p)]);
-    const pubsHTML = myPubs.length ? `<div class="member-pubs">
+    const pubsHTML = !myPubs.length ? `<div class="member-pubs"><div class="member-pubs-head">최근 연구 실적</div><p class="muted small">아직 등록된 실적이 없습니다.</p></div>` : `<div class="member-pubs">
         <div class="member-pubs-head">최근 연구 실적 <span class="count">${myPubs.length}</span></div>
         <ul>${myPubs.slice(0, n).map((p) => {
           const u = safeUrl(p.url) || (p.doi ? 'https://doi.org/' + p.doi : '');
           const when = (p.pub_type === 'conference' || p.pub_type === 'patent') && p.event_date ? String(p.event_date).slice(0, 7).replace('-', '.') : (p.year || '');
           const t = esc(p.title) + (when ? ` <span class="muted">(${esc(when)})</span>` : '');
-          return `<li><span class="kind ${{ conference: 'conf', thesis: 'thesis', patent: 'patent' }[p.pub_type] || 'jour'}">${esc(kind(p))}</span>${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${t}</a>` : t}</li>`;
+          return `<li title="${esc(p.title)}"><span class="kind ${{ conference: 'conf', thesis: 'thesis', patent: 'patent' }[p.pub_type] || 'jour'}">${esc(kind(p))}</span>${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${t}</a>` : t}</li>`;
         }).join('')}</ul>
         <a class="more small" href="${link('/publications/')}?member=${esc(m.slug)}">${myPubs.length > n ? `전체 ${myPubs.length}건 보기 →` : '연구 실적 페이지에서 보기 →'}</a>
-      </div>` : '';
+      </div>`;
     return `<article class="card member${wide ? ' member-wide' : ''}${m.visible === false ? ' is-hidden' : ''}" id="${esc(m.slug)}">
       <div class="member-photo"><img src="${esc(imgUrl(m.photo_url) || PLACEHOLDER)}" alt="${esc(m.name)}" loading="lazy"></div>
       <div class="member-body"><div class="member-info">
@@ -726,7 +726,13 @@
       }
       return ids.slice(0, 1);
     };
-    sortPubs(withMemberTheses(pubsAll, membersAll).filter((p) => !p.hidden)).forEach((p) => (p.pub_type === 'conference' ? presenterOf(p) : (p.member_ids || [])).forEach((id) => { (pubsByMember[id] = pubsByMember[id] || []).push(p); }));
+    // 저자 이름이 구성원 이름(영문·한글)과 같으면 연결이 빠져 있어도 그 사람 실적으로 봅니다
+    const linkByName = (p) => {
+      const names = String(p.authors || '').split(/\s*,\s*/).map(norm).filter(Boolean);
+      const extra = membersAll.filter((m) => names.includes(norm(m.name_en)) || names.includes(norm(m.name))).map((m) => m.id);
+      return Object.assign({}, p, { member_ids: [...new Set([...(p.member_ids || []), ...extra])] });
+    };
+    sortPubs(withMemberTheses(pubsAll, membersAll).filter((p) => !p.hidden)).map(linkByName).forEach((p) => (p.pub_type === 'conference' ? presenterOf(p) : (p.member_ids || [])).forEach((id) => { (pubsByMember[id] = pubsByMember[id] || []).push(p); }));
     const card = (m) => memberCard(m, pubsByMember, false);
     const wideCard = (m) => memberCard(m, pubsByMember, true);
     const sortCur = (a, b) => (a.sort_order || 100) - (b.sort_order || 100) || byKo(a.name, b.name);
