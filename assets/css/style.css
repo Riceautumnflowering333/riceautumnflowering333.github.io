@@ -385,3 +385,10 @@ details.news-item[data-empty] > summary { cursor: default; }
 }
 .thesis-tools { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 12px 14px; margin: 12px 0 4px; background: var(--bg-2); border-radius: 10px; font-size: .9rem; }
 .thesis-tools .help { flex-basis: 100%; margin: 0; }
+.pi-card { display: flex; gap: 22px; align-items: flex-start; padding: 22px; }
+.pi-photo { width: 140px; height: 175px; object-fit: cover; border-radius: 10px; flex: 0 0 140px; }
+.pi-body { flex: 1; min-width: 0; }
+.pi-name { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 1.1rem; }
+.pi-name .btn { margin-left: auto; }
+.pi-h { font-size: .9rem; margin: 14px 0 6px; color: var(--ink-2); }
+@media (max-width: 640px) { .pi-card { flex-direction: column; } .pi-photo { width: 120px; height: 150px; } }

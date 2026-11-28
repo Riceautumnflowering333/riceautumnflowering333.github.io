@@ -644,10 +644,28 @@
   ];
   pages.about = async function () {
     const root = $('#app');
-    const rows = await load('site_pages');
+    const [rows, membersAll] = await Promise.all([load('site_pages'), load('members')]);
     const byKey = Object.fromEntries(rows.map((r) => [r.key, r]));
+    const profs = membersAll.filter((m) => m.position === '교수' && m.visible !== false).sort(rankSort);
+    // 지도교수: 구성원 정보(사진·학력·소개)를 그대로 보여 줍니다. 수정은 구성원 정보에서.
+    const piHTML = profs.length ? `<section class="section about-section" id="pi">
+        <div class="section-head"><h2 class="section-title">지도교수</h2></div>
+        ${profs.map((m) => {
+          const photo = imgUrl(m.photo_url);
+          const edu = String(m.education || '').split('\n').map((x) => x.trim()).filter(Boolean);
+          return `<div class="card pi-card">
+            ${photo ? `<img class="pi-photo" src="${esc(photo)}" alt="${esc(m.name)}" loading="lazy">` : ''}
+            <div class="pi-body">
+              <div class="pi-name"><strong>${esc(m.name)}</strong>${m.name_en ? ` <span class="name-en">${esc(m.name_en)}</span>` : ''} <span class="muted">교수</span>
+                ${Auth.admin() ? `<button class="btn btn-sm btn-ghost" data-edit-pi="${esc(m.id)}">수정</button>` : ''}</div>
+              ${m.email ? `<div class="small"><a href="mailto:${esc(m.email)}">${esc(m.email)}</a></div>` : ''}
+              ${edu.length ? `<h4 class="pi-h">학력</h4><ul class="member-edu">${edu.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : (Auth.admin() ? '<p class="muted small">학력이 비어 있습니다. 수정 → 학력 칸에 한 줄에 하나씩 적으세요.</p>' : '')}
+              ${m.bio ? `<h4 class="pi-h">소개 · 경력</h4><div class="prose-inline">${richText(m.bio)}</div>` : ''}
+            </div></div>`;
+        }).join('')}</section>` : '';
     let html = notConfiguredNote() + `<div class="page-head"><h1>연구실 소개</h1></div>`;
-    ABOUT_SECTIONS.forEach((sec) => {
+    ABOUT_SECTIONS.forEach((sec, i) => {
+      if (i === 1) html += piHTML;
       const r = byKey[sec.key] || { title: sec.label, body: '' };
       if (!r.body && !Auth.admin()) return;
       html += `<section class="section about-section" id="${sec.key}">
@@ -659,6 +677,7 @@
     html += `<section class="section about-section" id="equipment"><div id="equip-root"><p class="loading">장비 불러오는 중…</p></div></section>`;
     root.innerHTML = html;
     renderEquipment($('#equip-root')).then(() => { if (location.hash === '#equipment') $('#equipment').scrollIntoView(); });
+    $$('[data-edit-pi]', root).forEach((b) => b.addEventListener('click', () => editMemberModal(membersAll.find((m) => m.id === b.dataset.editPi), true, () => pages.about())));
     $$('[data-edit-page]', root).forEach((b) => b.addEventListener('click', () => {
       const sec = ABOUT_SECTIONS.find((x) => x.key === b.dataset.editPage);
       const r = byKey[sec.key] || { title: sec.label, body: '' };
