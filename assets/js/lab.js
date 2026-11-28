@@ -940,16 +940,16 @@
       }, { pub_type: PUB_TYPES[(cur && cur.tab) || 'journal'] });
     });
     $$('[data-edit-pub]', root).forEach((b) => b.addEventListener('click', () => pubModal(pubs.find((p) => p.id === b.dataset.editPub), members, reload)));
-    const libInput = $('[data-lib-import]', root);
-    if (libInput) libInput.addEventListener('change', async () => {
-      const file = libInput.files[0]; libInput.value = '';
-      if (!file) return;
-      if (file.size > 2 * 1024 * 1024) { toast('파일이 너무 큽니다.', 'err'); return; }
-      try {
-        const n = await importLibraryTheses(await file.text(), pubsAll, members);
+    const libPaste = $('[data-lib-paste]', root);
+    if (libPaste) libPaste.addEventListener('click', () => {
+      const f = [{ name: 'text', label: '도서관 검색 결과 (전체 복사한 내용)', type: 'textarea', rows: 10, wide: true, required: true, placeholder: '도서관 검색 결과 페이지에서 Ctrl+A → Ctrl+C 한 내용을 여기에 Ctrl+V' }];
+      openModal('경희대 도서관 학위논문 가져오기', formHTML(f, {}), async (form) => {
+        const text = form.elements.text.value;
+        if (text.length > 500000) throw new Error('내용이 너무 깁니다.');
+        const n = await importLibraryTheses(text, pubsAll, members);
         toast(n.added ? `학위논문 ${n.added}편을 추가했습니다.${n.skipped ? ` (이미 있는 ${n.skipped}편은 건너뜀)` : ''}` : `새로 추가할 학위논문이 없습니다.${n.skipped ? ` (이미 있는 ${n.skipped}편)` : ''}`, n.added ? 'ok' : '');
         if (n.added) { const u = new URL(location.href); u.searchParams.set('type', 'thesis'); history.replaceState(null, '', u); reload(); }
-      } catch (e) { toast(errMsg(e), 'err'); }
+      }, { submitLabel: '가져오기' });
     });
   };
 
@@ -958,8 +958,8 @@
     const profs = members.filter((m) => m.position === '교수' && m.visible !== false).map((m) => m.name);
     const links = (profs.length ? profs : ['']).filter(Boolean).map((n) => `<a href="https://lib.khu.ac.kr/search/tot/result?st=KWRD&si=TOTAL&q=${encodeURIComponent('지도교수: ' + n)}" target="_blank" rel="noopener">경희대 도서관에서 '${esc(n)}' 지도 학위논문 찾기 ↗</a>`).join(' · ');
     return `<div class="thesis-tools">${links}
-      <label class="btn btn-sm btn-ghost">내보낸 파일 불러오기<input type="file" accept=".ris,.enw,.txt,.nbib" data-lib-import hidden></label>
-      <p class="help">도서관 검색 결과에서 전체 선택 → 내보내기 → EndNote(또는 RefWorks)로 받은 파일을 올리면, 없는 학위논문만 골라 한꺼번에 등록합니다.</p></div>`;
+      <button type="button" class="btn btn-sm btn-primary" data-lib-paste>검색 결과 붙여넣기</button>
+      <p class="help">① 위 링크로 도서관 검색 결과를 열고 ② 그 페이지에서 Ctrl+A(전체 선택) → Ctrl+C(복사) ③ "검색 결과 붙여넣기"에 붙여넣으면, 없는 학위논문만 골라 한꺼번에 등록합니다.</p></div>`;
   }
 
   function parseCitations(text) {
@@ -987,16 +987,35 @@
     }).filter((x) => x.title && x.thesis);
   }
 
+  // 도서관 검색 결과 화면을 그대로 복사한 글: "제목 상세보기 / 저자 / 발행처 / 연도 / 학위논문" 순서
+  function parseLibraryList(text) {
+    const L = String(text).replace(/\r/g, '').split('\n').map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean);
+    const out = [];
+    L.forEach((line, i) => {
+      if (!/상세보기$/.test(line)) return;
+      const title = line.replace(/\s*상세보기$/, '').replace(/\s*\[전자자료\]\s*/g, ' ').replace(/^\(The\)\s*/i, 'The ').replace(/^\(A\)\s*/i, 'A ').trim();
+      const win = L.slice(i + 1, i + 7);
+      const end = win.findIndex((x) => /상세보기$/.test(x));
+      const w = end >= 0 ? win.slice(0, end) : win;
+      if (!w.some((x) => /학위논문/.test(x))) return;
+      const year = (w.find((x) => /^(19|20)\d{2}(\.\d+)?$/.test(x)) || '').slice(0, 4);
+      out.push({ title, authors: w[0] && !/대학교|학위논문|^(19|20)\d{2}/.test(w[0]) ? [w[0]] : [], year: year ? parseInt(year, 10) : null,
+        thesis: true, degree: w.some((x) => /박사/.test(x)) ? 'doctoral' : w.some((x) => /석사/.test(x)) ? 'master' : '', url: '' });
+    });
+    return out;
+  }
+
   async function importLibraryTheses(text, existing, members) {
-    const items = parseCitations(text);
-    if (!items.length) throw new Error('학위논문을 찾지 못했습니다. 도서관에서 EndNote 또는 RefWorks 형식으로 내보낸 파일인지 확인해 주세요.');
+    let items = parseCitations(text);
+    if (!items.length) items = parseLibraryList(text);
+    if (!items.length) throw new Error('학위논문을 찾지 못했습니다. 도서관 검색 결과 페이지 전체를 복사해 붙여넣었는지 확인해 주세요.');
     const key = (t) => String(t || '').toLowerCase().replace(/[^0-9a-z가-힣]/g, '');
     const have = new Set(existing.map((p) => key(p.title)));
     const findM = (n) => members.find((m) => m.name === n || (m.name_en && key(m.name_en) === key(n)));
     let added = 0, skipped = 0;
     for (const it of items) {
       if (have.has(key(it.title))) { skipped++; continue; }
-      const people = it.authors.map((a) => a.replace(/,\s*$/, '').trim()).filter(Boolean);
+      const people = it.authors.map((a) => a.replace(/[,;\s]+$/, '').trim()).filter(Boolean);
       const ms = people.map(findM).filter(Boolean);
       const row = { pub_type: 'thesis', degree: it.degree, title: it.title.slice(0, 500), venue: 'Kyung Hee University', year: it.year,
         authors: people.map((a) => { const m = findM(a); return m && m.name_en ? m.name_en : a; }).join(', ') || '-',
