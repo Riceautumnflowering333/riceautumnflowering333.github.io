@@ -660,7 +660,7 @@
                 ${Auth.admin() ? `<button class="btn btn-sm btn-ghost" data-edit-pi="${esc(m.id)}">수정</button>` : ''}</div>
               ${m.email ? `<div class="small"><a href="mailto:${esc(m.email)}">${esc(m.email)}</a></div>` : ''}
               ${edu.length ? `<h4 class="pi-h">학력</h4><ul class="member-edu">${edu.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : (Auth.admin() ? '<p class="muted small">학력이 비어 있습니다. 수정 → 학력 칸에 한 줄에 하나씩 적으세요.</p>' : '')}
-              ${m.bio ? `<h4 class="pi-h">소개 · 경력</h4><div class="prose-inline">${richText(m.bio)}</div>` : ''}
+              ${m.bio ? `<h4 class="pi-h">경력</h4><ul class="member-edu">${String(m.bio).split('\n').map((x) => x.trim()).filter(Boolean).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
             </div></div>`;
         }).join('')}</section>` : '';
     let html = notConfiguredNote() + `<div class="page-head"><h1>연구실 소개</h1></div>`;
