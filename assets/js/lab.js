@@ -572,7 +572,7 @@
     const img = (g.images || []).map(imgUrl).find(Boolean);
     return `<li><a href="${link('/news/')}#g-${esc(g.id)}">
       ${img ? `<img src="${esc(img)}" alt="" loading="lazy">` : ''}
-      <span class="news-row-text"><span class="news-meta">${g.pinned ? '<span class="badge pin">고정</span>' : ''}<span class="badge cat-${esc(g.category || '행사')}">${esc(g.category || '행사')}</span><span class="muted">${esc(g.date)}</span></span>
+      <span class="news-row-text"><span class="news-meta">${g.pinned ? '<span class="badge pin">고정</span>' : ''}<span class="muted">${esc(g.date)}</span></span>
       <strong>${esc(g.title)}</strong></span></a></li>`;
   }
 
@@ -1011,11 +1011,9 @@
   pages.news = async function () {
     const root = $('#app');
     const items = sortNews(await load('gallery'));
-    const cats = NEWS_CATEGORIES.filter((c) => items.some((g) => (g.category || '행사') === c));
     let html = notConfiguredNote() + `<div class="page-head"><h1>소식</h1><div class="page-actions">` +
       (Auth.approved() ? `<button class="btn btn-primary" data-add-news>소식 올리기</button>` : '') + `</div></div>
       <p class="hint">논문 게재, 수상, 학회 발표, 연구실 행사와 공지(연구생 모집 등)를 전합니다.</p>`;
-    if (cats.length > 1) html += `<div class="filter-bar" id="news-filter"><button class="chip active" data-cat="">전체</button>${cats.map((c) => `<button class="chip" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}</div>`;
     if (!items.length) html += emptyBox('아직 소식이 없습니다.');
     html += '<div class="news-board">';
     items.forEach((g) => {
@@ -1024,7 +1022,7 @@
       const hasVideo = (g.videos || []).length || (g.youtube || []).length;
       const hasBody = g.description || imgs.length || hasVideo || mine;
       html += `<details class="news-item${g.pinned ? ' pinned' : ''}" id="g-${esc(g.id)}" data-cat="${esc(g.category || '행사')}"${hasBody ? '' : ' data-empty'}>
-        <summary>${g.pinned ? '<span class="badge pin">고정</span>' : ''}<span class="badge cat-${esc(g.category || '행사')}">${esc(g.category || '행사')}</span>
+        <summary>${g.pinned ? '<span class="badge pin">고정</span>' : ''}
           <span class="news-title">${esc(g.title)}${imgs.length ? ' <span class="news-ico" title="사진">📷</span>' : ''}${hasVideo ? ' <span class="news-ico" title="영상">▶</span>' : ''}</span>
           <span class="news-date muted">${esc(g.date)}</span></summary>
         <div class="news-body">
@@ -1043,10 +1041,6 @@
       else $$('video', d).forEach((v) => v.pause());
     }));
     if (location.hash) { const t = document.getElementById(location.hash.slice(1)); if (t && t.tagName === 'DETAILS') { t.open = true; t.scrollIntoView(); } }
-    $$('#news-filter .chip', root).forEach((c) => c.addEventListener('click', () => {
-      $$('#news-filter .chip', root).forEach((x) => x.classList.toggle('active', x === c));
-      $$('.news-item', root).forEach((a) => { a.style.display = !c.dataset.cat || a.dataset.cat === c.dataset.cat ? '' : 'none'; });
-    }));
     const reload = () => pages.news();
     const add = $('[data-add-news]', root);
     if (add) add.addEventListener('click', () => newsModal(null, reload));
@@ -1056,8 +1050,7 @@
   function newsModal(g, after) {
     const cats = NEWS_CATEGORIES;
     const fields = [
-      { name: 'category', label: '분류', type: 'select', options: cats, required: true },
-      { name: 'date', label: '날짜', type: 'date', required: true },
+      { name: 'date', label: '게재 날짜', type: 'date', required: true, help: '이 날짜 순서(최신이 위)로 목록이 정렬됩니다.' },
       { name: 'title', label: '제목', required: true, wide: true, placeholder: '예: 박주호 연구원 논문 Gait & Posture 게재 승인' },
       { name: 'description', label: '내용 (선택)', type: 'textarea', wide: true, rows: 6, help: '빈 줄로 문단을 나눕니다. "- 목록" 형식을 쓸 수 있습니다.' },
       { name: 'photos', label: g && (g.images || []).length ? `사진 추가 (현재 ${(g.images || []).length}장)` : '사진 (선택, 여러 장 가능)', type: 'files', wide: true },
@@ -1087,7 +1080,7 @@
         btn.textContent = `영상 업로드 ${i + 1}/${v.videos.length} (시간이 걸릴 수 있어요)`;
         videos.push(await uploadVideo(v.videos[i]));
       }
-      const row = { category: v.category, date: v.date, title: v.title, description: v.description, images, videos, youtube: yt };
+      const row = { category: (g && g.category) || '기타', date: v.date, title: v.title, description: v.description, images, videos, youtube: yt };
       if (Auth.admin()) row.pinned = !!(form.elements.pinned && form.elements.pinned.checked);
       const res = g ? await sb.from('gallery').update(row).eq('id', g.id).select().maybeSingle()
         : await sb.from('gallery').insert(row).select().maybeSingle();
