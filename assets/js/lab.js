@@ -585,7 +585,9 @@
         <div class="card prose">${r.body ? richText(r.body) : '<p class="muted">아직 내용이 없습니다. 수정 버튼으로 작성하세요.</p>'}</div>
       </section>`;
     });
+    html += `<section class="section about-section" id="equipment"><div id="equip-root"><p class="loading">장비 불러오는 중…</p></div></section>`;
     root.innerHTML = html;
+    renderEquipment($('#equip-root')).then(() => { if (location.hash === '#equipment') $('#equipment').scrollIntoView(); });
     $$('[data-edit-page]', root).forEach((b) => b.addEventListener('click', () => {
       const sec = ABOUT_SECTIONS.find((x) => x.key === b.dataset.editPage);
       const r = byKey[sec.key] || { title: sec.label, body: '' };
@@ -917,16 +919,15 @@
     }, { danger });
   }
 
-  pages.equipment = async function () {
-    const root = $('#app');
+  async function renderEquipment(root) {
     const items = (await load('equipment')).sort((a, b) => byKo(a.name, b.name));
-    let html = notConfiguredNote() + `<div class="page-head"><h1>보유 장비</h1><div class="page-actions">` +
-      (Auth.approved() ? `<button class="btn btn-primary" data-add-equip>장비 등록</button>` : '') + `</div></div>`;
+    let html = `<div class="section-head"><h2 class="section-title">보유 장비</h2><div class="page-actions">` +
+      (Auth.approved() ? `<button class="btn btn-sm btn-primary" data-add-equip>장비 등록</button>` : '') + `</div></div>`;
     if (!items.length) html += emptyBox('아직 등록된 장비가 없습니다.');
     const cats = CATEGORIES.filter((c) => items.some((e) => e.category === c));
     items.forEach((e) => { if (!CATEGORIES.includes(e.category) && !cats.includes(e.category)) cats.push(e.category); });
     cats.forEach((c) => {
-      html += `<section class="section"><h2 class="section-title">${esc(c || '기타')}</h2><div class="grid grid-equip">`;
+      html += `<div class="equip-cat"><h3 class="equip-cat-title">${esc(c || '기타')}</h3><div class="grid grid-equip">`;
       items.filter((e) => e.category === c).forEach((e) => {
         const spec = [['모델', e.model], ['제조사', e.maker], ['수량', e.quantity], ['도입', e.year]].filter((x) => x[1]);
         html += `<article class="card equip">
@@ -942,14 +943,15 @@
             </div>
           </div></article>`;
       });
-      html += `</div></section>`;
+      html += `</div></div>`;
     });
     root.innerHTML = html;
-    const reload = () => pages.equipment();
+    const reload = () => renderEquipment(root);
     const add = $('[data-add-equip]', root);
     if (add) add.addEventListener('click', () => equipModal(null, reload));
     $$('[data-edit-equip]', root).forEach((b) => b.addEventListener('click', () => equipModal(items.find((e) => e.id === b.dataset.editEquip), reload)));
-  };
+  }
+  pages.equipment = function () { location.replace(link('/about/') + '#equipment'); };
 
   // 로그인 / 가입 -------------------------------------------------------
   pages.login = async function () {
@@ -1070,7 +1072,7 @@
         ${myPubs.length ? `<ol class="pub-list">${myPubs.map((p) => pubItem(p, mm)).join('')}</ol>` : emptyBox('아직 연결된 논문이 없습니다. ORCID를 등록하거나 논문 페이지에서 직접 등록하세요.')}
       </section>
       <section class="section"><h2 class="section-title">바로가기</h2>
-        <div class="quick-links"><a class="card quick" href="${link('/news/')}">📰 소식 올리기 (논문 게재·수상·학회)</a><a class="card quick" href="${link('/equipment/')}">🔧 장비 등록·상태 변경</a><a class="card quick" href="${link('/publications/')}?type=conference">🎤 학회 발표 보기</a></div>
+        <div class="quick-links"><a class="card quick" href="${link('/news/')}">📰 소식 올리기 (논문 게재·수상·학회)</a><a class="card quick" href="${link("/about/")}#equipment">🔧 장비 등록·상태 변경</a><a class="card quick" href="${link('/publications/')}?type=conference">🎤 학회 발표 보기</a></div>
       </section>
       <section class="section"><h2 class="section-title">계정 · 비밀번호 변경</h2>
         ${Auth.account.must_change_password ? '<p class="notice">임시 비밀번호로 로그인했습니다. 지금 새 비밀번호를 정해 주세요.</p>' : ''}

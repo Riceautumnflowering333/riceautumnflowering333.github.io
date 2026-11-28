@@ -10,7 +10,7 @@ description: "임상 현장의 문제를 인체 움직임의 역학으로 연구
 
 # 학교 로고 — 학교 공식 UI 파일(배경 투명 PNG 또는 SVG)을 assets/img/ 에 넣고 경로를 적습니다.
 # 비워 두면 로고 없이 글자만 표시됩니다.
-logo: "/assets/img/khu-logo.png"
+logo: "/assets/img/khu-seal.webp"
 favicon: ""   # 브라우저 탭 아이콘 (비우면 logo 사용)
 
 # GitHub 저장소 주소 (조직명/저장소명) — 참고용

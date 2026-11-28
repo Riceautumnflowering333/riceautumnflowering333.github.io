@@ -65,7 +65,7 @@ supabase:
 
 ### 9. 마무리
 - **Actions → 매일 백업 → Run workflow** 를 한 번 실행해 백업이 되는지 확인
-- 학교 로고: `assets/img/khu-logo.png` 로 올리면 헤더에 표시됩니다 (학교 UI 사용 규정 확인)
+- 학교 로고: 경희대 공식 UI의 대학휘장 A타입(`assets/img/khu-seal.webp`)을 사용합니다. 바꾸려면 파일을 교체하고 `_config.yml` 의 `logo` 를 고칩니다.
 
 ---
 
