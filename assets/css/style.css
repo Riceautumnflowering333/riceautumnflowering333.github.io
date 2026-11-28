@@ -323,10 +323,10 @@ body.modal-open { overflow: hidden; }
 .member-wide { padding: 22px; gap: 22px; }
 .member-wide .member-photo { flex-basis: 128px; }
 .member-wide .member-photo img { width: 128px; height: 128px; }
-.member-wide .member-body { flex: 1; display: grid; grid-template-columns: minmax(480px, 1.5fr) 1fr; gap: 28px; }
-.member-wide .member-edu li { white-space: nowrap; }
+.member-wide .member-body { flex: 1; display: grid; grid-template-columns: fit-content(44%) minmax(0, 1fr); gap: 22px; }
+.member-wide .member-edu li { white-space: normal; }
 .member-wide h3 { font-size: 1.25rem; }
-.member-wide .member-pubs { margin-top: 0; padding-top: 0; border-top: 0; padding-left: 24px; border-left: 1px solid var(--line); font-size: .88rem; }
+.member-wide .member-pubs { margin-top: 0; padding-top: 0; border-top: 0; padding-left: 20px; border-left: 1px solid var(--line); font-size: .88rem; }
 .member-wide .member-pubs li { margin: 5px 0; }
 @media (max-width: 760px) {
   .member-wide { flex-direction: column; }
