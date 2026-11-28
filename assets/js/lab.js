@@ -18,7 +18,7 @@
   const DEGREES = [['박사', 'Ph.D.'], ['석사', 'M.S.'], ['박사후연구원', 'Postdoc'], ['연구원', 'Researcher'], ['학사', 'B.S.']];
   const CATEGORIES = ['모션캡처', '힘·압력 측정', '근전도', 'IMU·웨어러블', '컴퓨터·소프트웨어', '기타'];
   const STATUSES = ['사용 가능', '대여 중', '점검·수리 중', '사용 중지'];
-  const NEWS_CATEGORIES = ['공지', '논문', '수상', '학회·발표', '행사', '기타'];
+  const NEWS_CATEGORIES = ['공지', '논문', '수상', '학회·발표', '행사', '영상', '기타'];
   const STATUS_CLASS = { '사용 가능': 'ok', '대여 중': 'busy', '점검·수리 중': 'warn', '사용 중지': 'off' };
 
   const configured = !!(C.supabaseUrl && C.supabaseKey && !/YOUR-PROJECT/.test(C.supabaseUrl));
@@ -196,6 +196,17 @@
     const m = String(u || '').match(/^https:\/\/(?:www\.)?(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/);
     return m ? m[1] : null;
   }
+  // 링크의 시작 시각(t=70, t=70s, t=1m10s, start=70, t=1:10)을 초로
+  function youtubeStart(u) {
+    const m = String(u || '').match(/[?&#](?:t|start)=([0-9hms:]+)/i);
+    if (!m) return 0;
+    const v = m[1].toLowerCase();
+    let sec = 0;
+    if (/^\d+$/.test(v)) sec = +v;
+    else if (/^\d+(?::\d{1,2}){1,2}$/.test(v)) sec = v.split(':').reduce((a, x) => a * 60 + +x, 0);
+    else { const h = /(\d+)h/.exec(v), mi = /(\d+)m/.exec(v), se = /(\d+)s/.exec(v); sec = (h ? +h[1] * 3600 : 0) + (mi ? +mi[1] * 60 : 0) + (se ? +se[1] : 0); }
+    return sec > 0 && sec < 86400 ? Math.floor(sec) : 0;
+  }
 
   // ------------------------------------------------------------------ forms & modal
   function fieldHTML(f, val) {
@@ -233,7 +244,7 @@
     } else {
       input = `<input type="${f.type || 'text'}" id="${id}" name="${f.name}" value="${esc(val)}"${ph}${req}>`;
     }
-    return `<div class="field${f.wide ? ' wide' : ''}${f.confOnly ? ' conf-only' : ''}${f.thesisOnly ? ' thesis-only' : ''}"><label for="${id}">${esc(f.label)}${f.required ? ' *' : ''}</label>${input}${help}</div>`;
+    return `<div class="field${f.wide ? ' wide' : ''}${f.only ? '" data-only="' + f.only.join(' ') : ''}"><label for="${id}">${esc(f.label)}${f.required ? ' *' : ''}</label>${input}${help}</div>`;
   }
 
   function formHTML(fields, values) {
@@ -464,14 +475,14 @@
     if (safeUrl(m.homepage)) links.push(`<a href="${esc(safeUrl(m.homepage))}" target="_blank" rel="noopener">홈페이지</a>`);
     const editable = Auth.admin() || (Auth.approved() && m.user_id === Auth.uid());
     const n = wide ? 6 : 3;
-    const kind = (p) => (p.pub_type === 'conference' ? (presLabel(p.presentation) || 'Conference') : p.pub_type === 'thesis' ? 'Thesis' : 'Journal');
+    const kind = (p) => (p.pub_type === 'conference' ? (presLabel(p.presentation) || 'Conference') : PUB_TYPES[typeOf(p)]);
     const pubsHTML = myPubs.length ? `<div class="member-pubs">
         <div class="member-pubs-head">최근 연구 실적 <span class="count">${myPubs.length}</span></div>
         <ul>${myPubs.slice(0, n).map((p) => {
           const u = safeUrl(p.url) || (p.doi ? 'https://doi.org/' + p.doi : '');
-          const when = p.pub_type === 'conference' && p.event_date ? String(p.event_date).slice(0, 7).replace('-', '.') : (p.year || '');
+          const when = (p.pub_type === 'conference' || p.pub_type === 'patent') && p.event_date ? String(p.event_date).slice(0, 7).replace('-', '.') : (p.year || '');
           const t = esc(p.title) + (when ? ` <span class="muted">(${esc(when)})</span>` : '');
-          return `<li><span class="kind ${p.pub_type === 'conference' ? 'conf' : p.pub_type === 'thesis' ? 'thesis' : 'jour'}">${esc(kind(p))}</span>${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${t}</a>` : t}</li>`;
+          return `<li><span class="kind ${{ conference: 'conf', thesis: 'thesis', patent: 'patent' }[p.pub_type] || 'jour'}">${esc(kind(p))}</span>${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${t}</a>` : t}</li>`;
         }).join('')}</ul>
         <a class="more small" href="${link('/publications/')}?member=${esc(m.slug)}">${myPubs.length > n ? `전체 ${myPubs.length}건 보기 →` : '연구 실적 페이지에서 보기 →'}</a>
       </div>` : '';
@@ -514,6 +525,8 @@
       ${p.authors ? `<div class="pub-authors">${esc(p.authors)}</div>` : ''}
       <div class="pub-venue">${p.pub_type === 'conference'
         ? `<span class="badge conf">${esc(presLabel(p.presentation) || 'Conference')}</span> ${[p.venue ? `<em>${esc(p.venue)}</em>` : '', esc(p.location || ''), esc(p.event_date ? String(p.event_date).replace(/-/g, '.') : (p.year || ''))].filter(Boolean).join(', ')}`
+        : p.pub_type === 'patent'
+        ? `<span class="badge patent">${esc(p.patent_status || 'Patent')}</span> ${[p.venue ? `<em>${esc(p.venue)}</em>` : '', p.patent_no ? `No. ${esc(p.patent_no)}` : '', esc(p.event_date ? String(p.event_date).replace(/-/g, '.') : (p.year || ''))].filter(Boolean).join(', ')}`
         : p.pub_type === 'thesis'
         ? `<span class="badge thesis">${esc(DEGREE_LABEL[p.degree] || 'Thesis')}</span> ${[p.venue ? `<em>${esc(p.venue)}</em>` : '', esc(p.year || '')].filter(Boolean).join(', ')}`
         : `${p.venue ? `<em>${esc(p.venue)}</em>, ` : ''}${esc(p.year || '연도 미상')}`}${p.doi ? ` · <a href="https://doi.org/${esc(p.doi)}" target="_blank" rel="noopener">DOI</a>` : ''}
@@ -528,9 +541,10 @@
   const oneWord = (x) => { const t = String(x || '').replace(/\s+/g, ''); return t ? t[0].toUpperCase() + t.slice(1).toLowerCase() : ''; };
   function autoCap(input, fn) { if (input) input.addEventListener('blur', () => { input.value = (fn || capWords)(input.value); }); }
 
-  const PUB_TYPES = { journal: 'Journal', conference: 'Conference', thesis: 'Thesis' };
-  const TYPE_KEY = { Journal: 'journal', Conference: 'conference', Thesis: 'thesis' };
-  const TAB_LABEL = { journal: 'Journal', conference: 'Conference', thesis: 'Thesis' };
+  const PUB_TYPES = { journal: 'Journal', conference: 'Conference', thesis: 'Thesis', patent: 'Patent' };
+  const TYPE_KEY = { Journal: 'journal', Conference: 'conference', Thesis: 'thesis', Patent: 'patent' };
+  const TAB_LABEL = PUB_TYPES;
+  const TYPE_NOUN = { journal: '논문', conference: '학회 발표', thesis: '학위논문', patent: '특허' };
   const PRES_EN = { 구두: 'Oral', 포스터: 'Poster', 초청: 'Invited', 기타: 'Other' };
   const presLabel = (x) => PRES_EN[x] || x || '';
   const DEGREE_LABEL = { master: "Master's Thesis", doctoral: 'Doctoral Dissertation' };
@@ -737,45 +751,47 @@
   function pubModal(pub, members, after, preset) {
     const current = members.filter((m) => m.visible !== false).sort(rankSort);
     const fields = [
-      { name: 'doi', label: 'DOI', placeholder: '10.xxxx/xxxxx 또는 https://doi.org/…', wide: true, help: 'DOI를 넣고 "불러오기"를 누르면 나머지가 자동으로 채워집니다. DOI가 없는 학회 발표는 아래를 직접 적으세요.' },
-      { name: 'pub_type', label: '종류', type: 'select', options: ['Journal', 'Conference', 'Thesis'], required: true },
-      { name: 'degree', label: '학위', type: 'select', options: ["Master's Thesis", 'Doctoral Dissertation'], empty: '선택', thesisOnly: true },
+      { name: 'pub_type', label: '종류', type: 'select', options: ['Journal', 'Conference', 'Thesis', 'Patent'], required: true },
+      { name: 'doi', label: 'DOI', placeholder: '10.xxxx/xxxxx 또는 https://doi.org/…', wide: true, help: 'DOI를 넣고 "불러오기"를 누르면 나머지가 자동으로 채워집니다. DOI가 없으면 아래를 직접 적으세요.', only: ['journal', 'conference', 'thesis'] },
+      { name: 'degree', label: '학위', type: 'select', options: ["Master's Thesis", 'Doctoral Dissertation'], empty: '선택', only: ['thesis'] },
+      { name: 'patent_status', label: '상태', type: 'select', options: ['Filed', 'Registered'], empty: '선택', only: ['patent'] },
       { name: 'year', label: '연도', type: 'number', required: true },
       { name: 'title', label: '제목', required: true, wide: true },
       { name: 'authors_ui', label: '저자 (순서대로)', type: 'authors', wide: true, help: '아래 연구실 구성원 이름을 누르면 영문 이름으로 추가됩니다. 다른 저자는 직접 입력해 추가하세요. ‹ › 로 순서를 바꿀 수 있습니다.' },
       { name: 'venue', label: '학술지명 / 학회명', wide: true, placeholder: '예: 한국운동역학회 추계학술대회 / ISB 2027' },
-      { name: 'presentation', label: '발표 형식', type: 'select', options: ['Oral', 'Poster', 'Invited', 'Other'], empty: '선택', confOnly: true },
-      { name: 'event_date', label: '발표일', type: 'date', confOnly: true },
-      { name: 'location', label: '장소 (선택)', placeholder: '예: 서울, 대한민국', wide: true, confOnly: true },
+      { name: 'patent_no', label: '출원·등록 번호', placeholder: '예: 10-2027-0012345', only: ['patent'] },
+      { name: 'presentation', label: '발표 형식', type: 'select', options: ['Oral', 'Poster', 'Invited', 'Other'], empty: '선택', only: ['conference'] },
+      { name: 'event_date', label: '발표일', type: 'date', only: ['conference', 'patent'] },
+      { name: 'location', label: '장소 (선택)', placeholder: '예: 서울, 대한민국', wide: true, only: ['conference'] },
       { name: 'url', label: '링크 (선택)', placeholder: 'https://', wide: true },
     ];
     const vals = pub ? Object.assign({}, pub, { pub_type: PUB_TYPES[typeOf(pub)], presentation: presLabel(pub.presentation), degree: DEGREE_LABEL[pub.degree] || '' })
       : Object.assign({ pub_type: 'Journal', member_ids: Auth.member ? [Auth.member.id] : [] }, preset || {});
     const danger = pub ? {
-      label: '삭제', confirm: '이 논문을 삭제할까요?',
+      label: '삭제', confirm: '이 항목을 삭제할까요?',
       action: async () => { const r = await sb.from('publications').delete().eq('id', pub.id); if (r.error) throw r.error; toast('삭제했습니다.'); after(); },
     } : null;
-    const noun = { Conference: '학회 발표', Thesis: '학위논문' }[vals.pub_type] || '논문';
+    const noun = TYPE_NOUN[TYPE_KEY[vals.pub_type]] || '논문';
     openModal(`${noun} ${pub ? '수정' : '등록'}`, formHTML(fields, vals), async (form) => {
       const v = readForm(form, fields);
-      if (v.pub_type === 'Conference' && v.event_date && !v.year) v.year = v.event_date.slice(0, 4);
-      if (v.pub_type === 'Conference' && v.event_date) v.year = v.event_date.slice(0, 4);
+      if ((v.pub_type === 'Conference' || v.pub_type === 'Patent') && v.event_date) v.year = v.event_date.slice(0, 4);
       if (v.url && !safeUrl(v.url)) throw new Error('링크는 http:// 또는 https:// 로 시작해야 합니다.');
       const tokens = form._authors || [];
-      if (!tokens.length) throw new Error('저자를 한 명 이상 추가해 주세요.');
+      if (!tokens.length) throw new Error(v.pub_type === 'Patent' ? '발명자를 한 명 이상 추가해 주세요.' : '저자를 한 명 이상 추가해 주세요.');
       const row = { doi: v.doi, title: v.title, authors: tokens.map((t) => t.name).join(', '), venue: v.venue, year: v.year ? parseInt(v.year, 10) : null, url: v.url,
         member_ids: [...new Set(tokens.filter((t) => t.member).map((t) => t.member))],
-        pub_type: TYPE_KEY[v.pub_type] || 'journal', degree: '' };
-      if (row.pub_type === 'conference') {
-        row.presentation = v.presentation || ''; row.event_date = v.event_date || null; row.location = v.location || '';
-      } else { row.presentation = ''; row.event_date = null; row.location = ''; }
+        pub_type: TYPE_KEY[v.pub_type] || 'journal', degree: '', patent_no: '', patent_status: '' };
+      row.presentation = ''; row.location = '';
+      row.event_date = (row.pub_type === 'conference' || row.pub_type === 'patent') ? (v.event_date || null) : null;
+      if (row.pub_type === 'conference') { row.presentation = v.presentation || ''; row.location = v.location || ''; }
+      if (row.pub_type === 'patent') { row.patent_status = v.patent_status || ''; row.patent_no = v.patent_no || ''; row.doi = ''; }
       if (row.pub_type === 'thesis') row.degree = DEGREE_KEY[v.degree] || '';
       if (Auth.admin()) row.hidden = !!(form.elements.hidden && form.elements.hidden.checked);
       const res = pub ? await sb.from('publications').update(row).eq('id', pub.id).select().maybeSingle()
         : await sb.from('publications').insert(row).select().maybeSingle();
       if (res.error) throw res.error;
       if (!res.data) throw new Error('저장되지 않았습니다. 권한을 확인해 주세요.');
-      toast('저장했습니다.', 'ok'); after();
+      toast('저장했습니다.', 'ok'); after(res.data);
     }, {
       danger,
       onOpen(form) {
@@ -831,17 +847,19 @@
           render();
         }
         const sync = () => {
-          const conf = form.elements.pub_type.value === 'Conference';
-          const thesis = form.elements.pub_type.value === 'Thesis';
-          $$('.conf-only', form).forEach((f) => { f.hidden = !conf; });
-          $$('.thesis-only', form).forEach((f) => { f.hidden = !thesis; });
+          const k = TYPE_KEY[form.elements.pub_type.value] || 'journal';
+          const conf = k === 'conference', thesis = k === 'thesis', patent = k === 'patent';
+          $$('[data-only]', form).forEach((f) => { f.hidden = !f.dataset.only.split(' ').includes(k); });
           form.elements.degree.required = thesis;
+          form.elements.patent_status.required = patent;
           const vl = form.elements.venue.closest('.field').querySelector('label');
-          vl.textContent = thesis ? '학위 수여 기관' : conf ? '학회명' : '학술지명';
-          form.elements.venue.placeholder = thesis ? '예: Kyung Hee University' : conf ? '예: 한국운동역학회 추계학술대회 / ISB 2027' : '예: Gait & Posture';
-          form.elements.year.closest('.field').hidden = conf;
-          form.elements.year.required = !conf;
-          form.elements.event_date.required = conf;
+          vl.textContent = { thesis: '학위 수여 기관', conference: '학회명', patent: '국가 / 특허청', journal: '학술지명' }[k];
+          form.elements.venue.placeholder = { thesis: '예: Kyung Hee University', conference: '예: 한국운동역학회 추계학술대회 / ISB 2027', patent: '예: Republic of Korea (KIPO)', journal: '예: Gait & Posture' }[k];
+          $('.author-box', form).closest('.field').querySelector('label').textContent = patent ? '발명자 (순서대로)' : '저자 (순서대로)';
+          $('[name=event_date]', form).closest('.field').querySelector('label').textContent = patent ? '출원일 / 등록일' : '발표일';
+          form.elements.year.closest('.field').hidden = conf || patent;
+          form.elements.year.required = !(conf || patent);
+          form.elements.event_date.required = conf || patent;
           form.elements.doi.closest('.field').querySelector('label').firstChild.textContent = (conf || thesis) ? 'DOI (있으면)' : 'DOI';
         };
         form.elements.pub_type.addEventListener('change', sync); sync();
@@ -878,7 +896,7 @@
     const q = new URLSearchParams(location.search);
     const focus = q.get('member') && members.find((m) => m.slug === q.get('member'));
     if (focus) pubs = pubs.filter((p) => (p.member_ids || []).includes(focus.id));
-    const groups = { journal: [], conference: [], thesis: [] };
+    const groups = Object.fromEntries(Object.keys(PUB_TYPES).map((k) => [k, []]));
     pubs.forEach((p) => groups[typeOf(p)].push(p));
     let tab = PUB_TYPES[q.get('type')] ? q.get('type') : 'journal';
     if (!groups[tab].length) tab = Object.keys(groups).find((k) => groups[k].length) || tab;
@@ -889,7 +907,7 @@
       return years.map((y) => `<section class="pub-year"><h2 class="year-title">${esc(y)}</h2><ol class="pub-list">${list.filter((p) => (p.year || '연도 미상') === y).map((p) => pubItem(p, mm)).join('')}</ol></section>`).join('');
     };
     root.innerHTML = notConfiguredNote() + `<div class="page-head"><h1>논문</h1><div class="page-actions">` +
-      (Auth.approved() ? `<button class="btn btn-ghost" data-add-thesis>학위논문 등록</button><button class="btn btn-ghost" data-add-conf>학회 발표 등록</button><button class="btn btn-primary" data-add-pub>논문 등록</button>` : '') + `</div></div>
+      (Auth.approved() ? `<button class="btn btn-primary" data-add-pub>+ 등록</button>` : '') + `</div></div>
       ${focus ? `<p class="notice">${esc(focus.name)}의 논문만 보는 중입니다. <a href="${link('/publications/')}">연구실 전체 보기 →</a></p>` : ''}
       <div class="tabs pub-tabs">
         ${Object.keys(PUB_TYPES).filter((k) => groups[k].length || k === tab).map((k) => `<button class="tab${tab === k ? ' active' : ''}" data-tab="${k}">${TAB_LABEL[k]} <span class="tab-count">${groups[k].length}</span></button>`).join('')}
@@ -902,11 +920,14 @@
     }));
     const reload = () => pages.publications();
     const add = $('[data-add-pub]', root);
-    if (add) add.addEventListener('click', () => pubModal(null, members, reload));
-    const addConf = $('[data-add-conf]', root);
-    if (addConf) addConf.addEventListener('click', () => pubModal(null, members, () => { const u = new URL(location.href); u.searchParams.set('type', 'conference'); history.replaceState(null, '', u); reload(); }, { pub_type: 'Conference' }));
-    const addThesis = $('[data-add-thesis]', root);
-    if (addThesis) addThesis.addEventListener('click', () => pubModal(null, members, () => { const u = new URL(location.href); u.searchParams.set('type', 'thesis'); history.replaceState(null, '', u); reload(); }, { pub_type: 'Thesis' }));
+    if (add) add.addEventListener('click', () => {
+      const cur = ($('.pub-tabs .tab.active', root) || {}).dataset;
+      pubModal(null, members, (saved) => {
+        const u = new URL(location.href);
+        if (saved && saved.pub_type && saved.pub_type !== 'journal') u.searchParams.set('type', saved.pub_type); else u.searchParams.delete('type');
+        history.replaceState(null, '', u); reload();
+      }, { pub_type: PUB_TYPES[(cur && cur.tab) || 'journal'] });
+    });
     $$('[data-edit-pub]', root).forEach((b) => b.addEventListener('click', () => pubModal(pubs.find((p) => p.id === b.dataset.editPub), members, reload)));
   };
 
@@ -930,7 +951,7 @@
         ${g.description ? `<div class="prose-inline">${richText(g.description)}</div>` : ''}
         ${imgs.length ? `<div class="gallery-grid">${imgs.map((src) => `<a href="${esc(src)}" target="_blank" rel="noopener"><img src="${esc(src)}" alt="${esc(g.title)}" loading="lazy"></a>`).join('')}</div>` : ''}
         ${(g.videos || []).map(imgUrl).filter(Boolean).map((src) => `<video class="news-video" src="${esc(src)}" controls preload="metadata" playsinline></video>`).join('')}
-        ${(g.youtube || []).map(youtubeId).filter(Boolean).map((vid) => `<div class="yt-wrap"><iframe src="https://www.youtube-nocookie.com/embed/${esc(vid)}" title="YouTube" loading="lazy" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen></iframe></div>`).join('')}
+        ${(g.youtube || []).filter(youtubeId).map((u) => `<div class="yt-wrap"><iframe src="https://www.youtube-nocookie.com/embed/${esc(youtubeId(u))}${youtubeStart(u) ? '?start=' + youtubeStart(u) : ''}" title="YouTube" loading="lazy" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen></iframe></div>`).join('')}
       </article>`;
     });
     root.innerHTML = html;
@@ -954,7 +975,7 @@
       { name: 'description', label: '내용 (선택)', type: 'textarea', wide: true, rows: 6, help: '빈 줄로 문단을 나눕니다. "- 목록" 형식을 쓸 수 있습니다.' },
       { name: 'photos', label: g && (g.images || []).length ? `사진 추가 (현재 ${(g.images || []).length}장)` : '사진 (선택, 여러 장 가능)', type: 'files', wide: true },
       { name: 'videos', label: g && (g.videos || []).length ? `영상 추가 (현재 ${(g.videos || []).length}개)` : '영상 파일 (선택, 50MB 이하)', type: 'files', accept: 'video/mp4,video/webm,video/quicktime', wide: true, help: '긴 영상은 YouTube에 올리고 아래에 링크를 넣는 것을 권장합니다 (저장 공간 절약).' },
-      { name: 'youtube', label: 'YouTube 링크 (선택, 한 줄에 하나)', type: 'textarea', rows: 2, wide: true, placeholder: 'https://youtu.be/...' },
+      { name: 'youtube', label: 'YouTube 링크 (선택, 한 줄에 하나)', type: 'textarea', rows: 2, wide: true, placeholder: 'https://youtu.be/...', help: '특정 시점부터 재생하려면 링크 끝에 ?t=1m10s 를 붙이세요 (YouTube 공유 → "시작 시간" 체크로 만든 링크도 됩니다).' },
     ];
     const vals = g ? Object.assign({}, g, { youtube: (g.youtube || []).join('\n') }) : { category: '논문', date: new Date().toISOString().slice(0, 10) };
     const danger = g ? {
@@ -1191,7 +1212,7 @@
         <div class="form-error" hidden></div>
         <div class="form-actions wide"><span class="spacer"></span><button class="btn btn-primary" type="submit">저장</button></div>
       </form>
-      <section class="section"><div class="section-head"><h2 class="section-title">내 논문 · 학회 발표 · 학위논문</h2><div class="page-actions"><button class="btn btn-sm btn-ghost" data-my-thesis>학위논문 등록</button><button class="btn btn-sm btn-ghost" data-my-conf>학회 발표 등록</button><button class="btn btn-sm btn-primary" data-my-pub>논문 등록</button></div></div>
+      <section class="section"><div class="section-head"><h2 class="section-title">내 연구 실적</h2><div class="page-actions"><button class="btn btn-sm btn-ghost" data-my-conf>학회 발표 등록</button><button class="btn btn-sm btn-primary" data-my-pub>+ 등록</button></div></div>
         ${myPubs.length ? `<ol class="pub-list">${myPubs.map((p) => pubItem(p, mm)).join('')}</ol>` : emptyBox('아직 연결된 논문이 없습니다. ORCID를 등록하거나 논문 페이지에서 직접 등록하세요.')}
       </section>
       <section class="section"><h2 class="section-title">바로가기</h2>
@@ -1240,7 +1261,6 @@
     $$('[data-edit-pub]', root).forEach((b) => b.addEventListener('click', () => pubModal(pubs.find((p) => p.id === b.dataset.editPub), members, () => pages.my())));
     $('[data-my-pub]', root).addEventListener('click', () => pubModal(null, members, () => pages.my()));
     $('[data-my-conf]', root).addEventListener('click', () => pubModal(null, members, () => pages.my(), { pub_type: 'Conference' }));
-    $('[data-my-thesis]', root).addEventListener('click', () => pubModal(null, members, () => pages.my(), { pub_type: 'Thesis' }));
   };
 
   // 관리자 -----------------------------------------------------------

@@ -48,6 +48,8 @@ def guess_type(raw_type="", venue=""):
     t = (raw_type or "").lower()
     if t in ("dissertation-thesis", "dissertation", "thesis"):
         return "thesis"
+    if t == "patent":
+        return "patent"
     if t.startswith("conference") or t in ("proceedings-article", "conference"):
         return "conference"
     if t in ("journal-article", "journalarticle", "journal"):
