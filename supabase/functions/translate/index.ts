@@ -40,7 +40,11 @@ Deno.serve(async (req) => {
   try {
     const key = Deno.env.get('DEEPL_API_KEY');
     if (!key) return json({ error: 'no_key' }, 503);
-    const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
+    // 서비스 키: 예전 방식(SUPABASE_SERVICE_ROLE_KEY) 또는 새 방식(SUPABASE_SECRET_KEYS JSON) 중 있는 것
+    let service = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
+    if (!service) { try { const m = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') || '{}'); service = (Object.values(m)[0] as string) || ''; } catch (_e) { /* 없음 */ } }
+    if (!service) return json({ error: 'no_service_key' }, 500);
+    const admin = createClient(Deno.env.get('SUPABASE_URL')!, service, { auth: { persistSession: false } });
     const jwt = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
     const { data: u } = await admin.auth.getUser(jwt);
     if (!u?.user) return json({ error: 'auth' }, 401);

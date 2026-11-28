@@ -90,3 +90,10 @@
 - 연락처 영문 주소: 관리자 페이지 연락처의 "주소 (영어 화면용)".
 - 구성원: 영어 화면에서는 영문 이름이 먼저, 직위는 Professor / M.S. Student 등으로 표시됩니다. 소식 글은 쓴 언어 그대로 보입니다.
 - 첫 화면 소개 문구(한/영)는 `_config.yml`의 `intro`, `intro_en`에서 바꿉니다.
+
+## 영어 자동 번역 (DeepL)
+- 글(소식·소개·구성원 정보·논문)을 저장하면 Supabase Edge Function `translate`가 DeepL로 영어 번역을 만들어 저장합니다. EN 화면에서는 번역본이 보입니다.
+- 설정(처음 한 번): DeepL API 무료 계정 가입 → API 키 복사 → Supabase → Edge Functions → **Secrets** → 이름 `DEEPL_API_KEY`, 값에 키 붙여넣기 → 저장. 키는 채팅·코드에 적지 마세요.
+- 예전 글 한꺼번에 번역: 관리자 페이지 → "영어 자동 번역" → **빠진 번역 모두 채우기**.
+- 소개 페이지의 English 칸을 직접 고치면 그 글은 '직접 쓴 영어'로 표시되어 자동 번역이 덮어쓰지 않습니다.
+- 함수 코드는 `supabase/functions/translate/index.ts` (대시보드 Edge Functions에서 수정·재배포).
