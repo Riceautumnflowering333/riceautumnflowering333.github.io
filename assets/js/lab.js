@@ -262,7 +262,7 @@
     } else if (f.type === 'select') {
       input = `<select id="${id}" name="${f.name}"${req}>` +
         (f.empty ? `<option value="">${esc(f.empty)}</option>` : '') +
-        f.options.map((o) => `<option value="${esc(o)}"${o === val ? ' selected' : ''}>${esc(o)}</option>`).join('') +
+        f.options.map((o) => { const v = typeof o === 'object' ? o.value : o, l = typeof o === 'object' ? o.label : o; return `<option value="${esc(v)}"${v === val ? ' selected' : ''}>${esc(l)}</option>`; }).join('') +
         `</select>`;
     } else if (f.type === 'photo') {
       input = `<div class="photo-field">
@@ -752,6 +752,11 @@
               ${m.bio ? `<h4 class="pi-h">${tr('경력', 'Experience')}</h4><ul class="member-edu">${String(en(m, 'bio')).split('\n').map((x) => x.trim()).filter(Boolean).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
             </div></div>`;
         }).join('')}</section>` : '';
+    const person = await contactPerson(rows, membersAll).catch(() => null);
+    const fallbackEmail = ((rows.find((x) => x.key === 'contact_email') || {}).body || '').trim() || (($('[data-contact="email"]') || {}).textContent || '').trim();
+    const joinContact = person
+      ? `<p class="join-contact">${tr('문의', 'Contact')}: ${esc(EN ? person.name_en || person.name : person.name + ' 선생님')} (<a href="mailto:${esc(person.email)}">${esc(person.email)}</a>)</p>`
+      : (fallbackEmail ? `<p class="join-contact">${tr('문의', 'Contact')}: <a href="mailto:${esc(fallbackEmail)}">${esc(fallbackEmail)}</a></p>` : '');
     let html = notConfiguredNote() + `<div class="page-head"><h1>${tr('연구실 소개', 'About')}</h1></div>`;
     ABOUT_SECTIONS.forEach((sec, i) => {
       if (i === 1) html += piHTML;
@@ -762,7 +767,7 @@
       html += `<section class="section about-section" id="${sec.key}">
         <div class="section-head"><h2 class="section-title">${esc(r.title || sec.label)}</h2>
           ${Auth.admin() ? `<button class="btn btn-sm btn-ghost" data-edit-page="${sec.key}">수정</button>` : ''}</div>
-        ${sec.key === 'about_research' && /^##\s/m.test(r.body || '') ? researchCards(r.body) : `<div class="card prose">${r.body ? richText(r.body) : '<p class="muted">아직 내용이 없습니다. 수정 버튼으로 작성하세요.</p>'}</div>`}
+        ${sec.key === 'about_research' && /^##\s/m.test(r.body || '') ? researchCards(r.body) : `<div class="card prose">${r.body ? richText(r.body) : '<p class="muted">아직 내용이 없습니다. 수정 버튼으로 작성하세요.</p>'}${sec.key === 'about_join' ? joinContact : ''}</div>`}
       </section>`;
     });
     html += `<section class="section about-section" id="equipment"><div id="equip-root"><p class="loading">장비 불러오는 중…</p></div></section>`;
@@ -1588,6 +1593,7 @@
       phone: pv('contact_phone', ($('[data-contact="phone"]') || {}).textContent || ''),
       address: pv('contact_address', ($('[data-contact="address"]') || {}).textContent || ''),
       address_en: pv('contact_address_en', ''),
+      person: pv('contact_person', ''),
     };
     const pending = accounts.filter((a) => a.status === 'pending');
     const others = accounts.filter((a) => a.status !== 'pending');
@@ -1630,7 +1636,10 @@
       <section class="section"><h2 class="section-title">연구실 연락처</h2>
         <p class="hint">홈 화면과 맨 아래에 표시되는 연락처입니다. 저장하면 바로 바뀝니다.</p>
         <form id="contact-form" class="card form-card form-grid">
-          ${fieldHTML({ name: 'contact_email', label: '대표 이메일', type: 'email' }, contact.email || '')}
+          ${fieldHTML({ name: 'contact_person', label: '총괄 관리자 (연락 담당)', type: 'select', wide: true, empty: '지정 안 함 — 아래 대표 이메일 사용',
+            options: members.filter((m) => m.position !== '졸업생' && m.email).sort(rankSort).map((m) => ({ value: m.id, label: `${m.name} (${posLabel(m.position)}) · ${m.email}` })),
+            help: '지정하면 사이트 아래쪽·첫 화면 연락처·연구원 모집의 문의처가 모두 이 사람의 이름과 이메일로 바뀝니다. 담당이 바뀌면 여기만 바꾸세요.' }, contact.person || '')}
+          ${fieldHTML({ name: 'contact_email', label: '대표 이메일 (총괄 관리자를 지정하지 않을 때)', type: 'email' }, contact.email || '')}
           ${fieldHTML({ name: 'contact_phone', label: '전화 (선택)' }, contact.phone || '')}
           ${fieldHTML({ name: 'contact_address', label: '주소', wide: true }, contact.address || '')}
           ${fieldHTML({ name: 'contact_address_en', label: '주소 (영어 화면용)', wide: true, placeholder: 'Kyung Hee University, 1732 Deogyeong-daero, Giheung-gu, Yongin-si, Gyeonggi-do, Korea' }, contact.address_en || '')}
@@ -1723,6 +1732,7 @@
         { key: 'contact_phone', title: '전화', body: f.contact_phone.value.trim() },
         { key: 'contact_address', title: '주소', body: f.contact_address.value.trim() },
         { key: 'contact_address_en', title: 'Address (EN)', body: f.contact_address_en.value.trim() },
+        { key: 'contact_person', title: '총괄 관리자', body: f.contact_person.value },
       ];
       const r = await sb.from('site_pages').upsert(rows);
       if (r.error) return toast(errMsg(r.error), 'err');
@@ -1736,10 +1746,21 @@
 
   // ------------------------------------------------------------------ boot
   // 연락처: 관리자 페이지에서 저장한 값이 있으면 그것으로 표시
+  // 총괄 관리자(연락 담당)를 지정하면 그 사람의 이름·이메일이 사이트 전체 문의처가 됩니다
+  async function contactPerson(rows, members) {
+    const r = rows.find((x) => x.key === 'contact_person');
+    const id = r && r.body ? r.body.trim() : '';
+    if (!id) return null;
+    const ms = members || await load('members');
+    const m = ms.find((x) => x.id === id && x.email);
+    return m || null;
+  }
+
   async function applyContact() {
     const rows = await load('site_pages');
     const get = (k) => { const r = rows.find((x) => x.key === k); return r ? r.body.trim() : null; };
-    const vals = { email: get('contact_email'), address: (EN && get('contact_address_en')) || get('contact_address'), phone: get('contact_phone') };
+    const person = await contactPerson(rows).catch(() => null);
+    const vals = { email: (person && person.email) || get('contact_email'), address: (EN && get('contact_address_en')) || get('contact_address'), phone: get('contact_phone') };
     Object.entries(vals).forEach(([k, v]) => {
       if (v === null) return;
       $$(`[data-contact="${k}"]`).forEach((el) => {

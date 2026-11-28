@@ -474,3 +474,4 @@ h1, h2, h3 { text-wrap: balance; }
 .brand-dept { display: block; }
 .brand-en { overflow: visible; text-overflow: clip; }
 @media (max-width: 640px) { .brand-en { max-width: none; } .brand-en, .brand-dept { overflow: hidden; text-overflow: ellipsis; } }
+.join-contact { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line); font-weight: 600; color: var(--ink); }
