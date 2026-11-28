@@ -13,24 +13,25 @@
   {% if site.logo and site.logo != "" %}<link rel="icon" href="{{ site.favicon | default: site.logo | relative_url }}">{% endif %}
   <script src="{{ '/assets/js/boot.js' | relative_url }}" data-base="{{ site.baseurl }}" data-build="{{ site.time | date: '%s' }}"></script>
 </head>
-<body data-page="{{ page.page_id }}">
+<body data-page="{{ page.page_id }}" data-title-en="{{ page.title_en }}">
   <header class="site-header">
     <div class="wrap header-inner">
       <a class="brand" href="{{ '/' | relative_url }}">
         {% if site.logo and site.logo != "" %}<img class="brand-logo" src="{{ site.logo | relative_url }}" alt="{{ site.university }} 로고" data-hide-on-error>{% endif %}
         <span class="brand-text">
-          <span class="brand-ko">{{ site.title }}</span>
-          <span class="brand-en">{{ site.title_en }}</span>
+          <span class="brand-ko" data-en="{{ site.title_en }}">{{ site.title }}</span>
+          <span class="brand-en" data-en="{{ site.university_en }}">{{ site.title_en }}</span>
         </span>
       </a>
       <input type="checkbox" id="nav-toggle" class="nav-toggle" aria-label="메뉴">
       <label for="nav-toggle" class="nav-toggle-label"><span></span></label>
       <nav class="site-nav">
-        {% assign nav = "/|홈,/about/|소개,/members/|구성원,/publications/|논문,/news/|소식" | split: "," %}
+        {% assign nav = "/|홈|Home,/about/|소개|About,/members/|구성원|Members,/publications/|논문|Publications,/news/|소식|News" | split: "," %}
         {% for item in nav %}
           {% assign parts = item | split: "|" %}
-          <a href="{{ parts[0] | relative_url }}" {% if page.url == parts[0] %}class="active"{% endif %}>{{ parts[1] }}</a>
+          <a href="{{ parts[0] | relative_url }}" {% if page.url == parts[0] %}class="active"{% endif %} data-en="{{ parts[2] }}">{{ parts[1] }}</a>
         {% endfor %}
+        <button type="button" class="lang-toggle" data-lang-toggle>EN</button>
         <span class="auth-nav" id="auth-nav"></span>
       </nav>
     </div>
@@ -45,7 +46,7 @@
       <div class="footer-left">
         {% if site.logo and site.logo != "" %}<img class="footer-logo" src="{{ site.logo | relative_url }}" alt="" data-hide-on-error>{% endif %}
         <div>
-          <strong>{{ site.title }}</strong> · {{ site.university }}<br>
+          <strong data-en="{{ site.title_en }}">{{ site.title }}</strong> · <span data-en="{{ site.university_en }}">{{ site.university }}</span><br>
           <span data-contact="address">{{ site.contact.address }}</span>
         </div>
       </div>

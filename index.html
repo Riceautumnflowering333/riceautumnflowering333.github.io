@@ -3,34 +3,34 @@ layout: default
 page_id: home
 ---
 <section class="hero">
-  <p class="eyebrow">{{ site.eyebrow | default: site.university }}</p>
+  <p class="eyebrow" data-en="{{ site.eyebrow_en }}">{{ site.eyebrow | default: site.university }}</p>
   <h1>{{ site.title_en }}</h1>
-  <p class="hero-sub">{{ site.intro }}</p>
+  <p class="hero-sub" data-en="{{ site.intro_en | strip_newlines }}">{{ site.intro }}</p>
 </section>
 
 <section class="section">
-  <div class="section-head"><h2 class="section-title">연구 분야</h2><a class="more" href="{{ '/about/' | relative_url }}#about_research">자세히 →</a></div>
+  <div class="section-head"><h2 class="section-title" data-en="Research">연구 분야</h2><a class="more" href="{{ '/about/' | relative_url }}#about_research" data-en="More →">자세히 →</a></div>
   <a class="areas-banner" href="{{ '/about/' | relative_url }}#about_research">
-    <img src="{{ '/assets/img/research-areas.webp' | relative_url }}" srcset="{{ '/assets/img/research-areas-sm.webp' | relative_url }} 1086w, {{ '/assets/img/research-areas.webp' | relative_url }} 2172w" sizes="(max-width: 1100px) 100vw, 1100px" width="2172" height="566" alt="Research areas: Clinical Biomechanics, Gait Analysis, Machine Learning · Deep Learning" loading="eager">
+    <img src="{{ '/assets/img/research-areas.webp' | relative_url }}" srcset="{{ '/assets/img/research-areas-sm.webp' | relative_url }} 1086w, {{ '/assets/img/research-areas.webp' | relative_url }} 2172w" sizes="(max-width: 900px) 100vw, 860px" width="2172" height="566" alt="Research areas: Clinical Biomechanics, Gait Analysis, Machine Learning · Deep Learning" loading="eager">
     <span class="areas-labels"><span class="areas-label">Clinical Biomechanics</span><span class="areas-label">Gait Analysis</span><span class="areas-label">Machine Learning<br>Deep Learning</span></span>
   </a>
 </section>
 
 <section class="section">
-  <div class="section-head"><h2 class="section-title">최근 논문</h2><a class="more" href="{{ '/publications/' | relative_url }}">전체 보기 →</a></div>
-  <div id="home-pubs"><p class="loading">불러오는 중…</p></div>
+  <div class="section-head"><h2 class="section-title" data-en="Recent Publications">최근 논문</h2><a class="more" href="{{ '/publications/' | relative_url }}" data-en="See all →">전체 보기 →</a></div>
+  <div id="home-pubs"><p class="loading" data-en="Loading…">불러오는 중…</p></div>
 </section>
 
 <section class="section" id="home-news-section" hidden>
-  <div class="section-head"><h2 class="section-title">연구실 소식</h2><a class="more" href="{{ '/news/' | relative_url }}">전체 보기 →</a></div>
+  <div class="section-head"><h2 class="section-title" data-en="News">연구실 소식</h2><a class="more" href="{{ '/news/' | relative_url }}" data-en="See all →">전체 보기 →</a></div>
   <div id="home-news"></div>
 </section>
 
 <section class="section">
-  <h2 class="section-title">연락처</h2>
+  <h2 class="section-title" data-en="Contact">연락처</h2>
   <div class="card contact" id="home-contact">
-    <p><span class="label">주소</span><span data-contact="address">{{ site.contact.address }}</span></p>
-    <p><span class="label">이메일</span><a data-contact="email" href="mailto:{{ site.contact.email }}">{{ site.contact.email }}</a></p>
-    <p data-contact-row="phone"{% if site.contact.phone == "" %} hidden{% endif %}><span class="label">전화</span><span data-contact="phone">{{ site.contact.phone }}</span></p>
+    <p><span class="label" data-en="Address">주소</span><span data-contact="address">{{ site.contact.address }}</span></p>
+    <p><span class="label" data-en="Email">이메일</span><a data-contact="email" href="mailto:{{ site.contact.email }}">{{ site.contact.email }}</a></p>
+    <p data-contact-row="phone"{% if site.contact.phone == "" %} hidden{% endif %}><span class="label" data-en="Phone">전화</span><span data-contact="phone">{{ site.contact.phone }}</span></p>
   </div>
 </section>

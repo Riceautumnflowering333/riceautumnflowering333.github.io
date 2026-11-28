@@ -15,6 +15,15 @@
     '학부연구생': 'Undergraduate Intern', '졸업생': 'Alumni',
   };
   const ALL_POSITIONS = POSITIONS.concat(['졸업생']);
+  // ---- 한/영 전환: 공개 페이지(홈·소개·구성원·논문·소식)만 영어로 바뀝니다. 내 정보·관리자 화면은 한국어.
+  const LANG = (() => { try { return localStorage.getItem('lab.lang') === 'en' ? 'en' : 'ko'; } catch (e) { return 'ko'; } })();
+  const EN = LANG === 'en';
+  const tr = (ko, en) => (EN ? en : ko);
+  const posLabel = (pos) => (EN ? POSITION_EN[pos] || pos : pos);
+  const nameMain = (m) => (EN ? m.name_en || m.name : m.name);
+  const nameSub = (m) => (EN ? (m.name_en ? m.name : '') : m.name_en || '');
+  const CAT_EN = { '모션캡처': 'Motion Capture', '힘·압력 측정': 'Force & Pressure', '근전도': 'EMG', 'IMU·웨어러블': 'IMU & Wearables', '컴퓨터·소프트웨어': 'Computers & Software', '기타': 'Other' };
+  const STATUS_EN = { '사용 가능': 'Available', '대여 중': 'On loan', '점검·수리 중': 'Under maintenance', '사용 중지': 'Retired' };
   const DEGREES = [['박사', 'Ph.D.'], ['석사', 'M.S.'], ['박사후연구원', 'Postdoc'], ['연구원', 'Researcher'], ['학사', 'B.S.']];
   const CATEGORIES = ['모션캡처', '힘·압력 측정', '근전도', 'IMU·웨어러블', '컴퓨터·소프트웨어', '기타'];
   const STATUSES = ['사용 가능', '대여 중', '점검·수리 중', '사용 중지'];
@@ -129,13 +138,13 @@
     if (!el) return;
     if (!sb) { el.innerHTML = ''; return; }
     if (!Auth.session) {
-      el.innerHTML = `<a href="${link('/login/')}">로그인</a>`;
+      el.innerHTML = `<a href="${link('/login/')}">${tr('로그인', 'Login')}</a>`;
     } else if (!Auth.approved()) {
       el.innerHTML = `<span class="muted small">승인 대기</span><a href="#" data-logout>로그아웃</a>`;
     } else {
-      el.innerHTML = `<a href="${link('/my/')}">내 정보</a>` +
+      el.innerHTML = `<a href="${link('/my/')}">${tr('내 정보', 'My page')}</a>` +
         (Auth.admin() ? `<a href="${link('/admin/')}">관리자<span class="nav-badge" data-pending hidden></span></a>` : '') +
-        `<a href="#" data-logout>로그아웃</a>`;
+        `<a href="#" data-logout>${tr('로그아웃', 'Logout')}</a>`;
       if (Auth.admin()) {
         sb.from('accounts').select('user_id', { count: 'exact', head: true }).eq('status', 'pending').then(({ count }) => {
           const b = $('[data-pending]', el); if (b && count) { b.textContent = count; b.hidden = false; b.title = `가입 승인 대기 ${count}명`; }
@@ -472,29 +481,29 @@
     const myPubs = (pubsByMember && pubsByMember[m.id]) || [];
     const links = [];
     if (m.email) links.push(`<a href="mailto:${esc(m.email)}">${esc(m.email)}</a>`);
-    if (safeUrl(m.homepage)) links.push(`<a href="${esc(safeUrl(m.homepage))}" target="_blank" rel="noopener">홈페이지</a>`);
+    if (safeUrl(m.homepage)) links.push(`<a href="${esc(safeUrl(m.homepage))}" target="_blank" rel="noopener">${tr('홈페이지', 'Homepage')}</a>`);
     const editable = Auth.admin() || (Auth.approved() && m.user_id === Auth.uid());
     const n = wide ? 5 : 3;
     const kind = (p) => (p.pub_type === 'conference' ? (presLabel(p.presentation) || 'Conference') : PUB_TYPES[typeOf(p)]);
-    const pubsHTML = !myPubs.length ? `<div class="member-pubs"><div class="member-pubs-head">최근 연구 실적</div><p class="muted small">아직 등록된 실적이 없습니다.</p></div>` : `<div class="member-pubs">
-        <div class="member-pubs-head">최근 연구 실적 <span class="count">${myPubs.length}</span></div>
+    const pubsHTML = !myPubs.length ? `<div class="member-pubs"><div class="member-pubs-head">${tr('최근 연구 실적', 'Recent work')}</div><p class="muted small">${tr('아직 등록된 실적이 없습니다.', 'Nothing listed yet.')}</p></div>` : `<div class="member-pubs">
+        <div class="member-pubs-head">${tr('최근 연구 실적', 'Recent work')} <span class="count">${myPubs.length}</span></div>
         <ul>${myPubs.slice(0, n).map((p) => {
           const u = safeUrl(p.url) || (p.doi ? 'https://doi.org/' + p.doi : '');
           const when = (p.pub_type === 'conference' || p.pub_type === 'patent') && p.event_date ? String(p.event_date).slice(0, 7).replace('-', '.') : (p.year || '');
           const t = esc(p.title) + (when ? ` <span class="muted">(${esc(when)})</span>` : '');
           return `<li title="${esc(p.title)}"><span class="kind ${{ conference: 'conf', thesis: 'thesis', patent: 'patent' }[p.pub_type] || 'jour'}">${esc(kind(p))}</span>${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${t}</a>` : t}</li>`;
         }).join('')}</ul>
-        <a class="more small" href="${link('/publications/')}?member=${esc(m.slug)}">${myPubs.length > n ? `전체 ${myPubs.length}건 보기 →` : '연구 실적 페이지에서 보기 →'}</a>
+        <a class="more small" href="${link('/publications/')}?member=${esc(m.slug)}">${myPubs.length > n ? tr(`전체 ${myPubs.length}건 보기 →`, `See all ${myPubs.length} →`) : tr('연구 실적 페이지에서 보기 →', 'See on publications page →')}</a>
       </div>`;
     return `<article class="card member${wide ? ' member-wide' : ''}${m.visible === false ? ' is-hidden' : ''}" id="${esc(m.slug)}">
       <div class="member-photo"><img src="${esc(imgUrl(m.photo_url) || PLACEHOLDER)}" alt="${esc(m.name)}" loading="lazy"></div>
       <div class="member-body"><div class="member-info">
-        <h3>${esc(m.name)}${m.name_en ? ` <span class="name-en">${esc(m.name_en)}</span>` : ''}</h3>
+        <h3>${esc(nameMain(m))}${nameSub(m) ? ` <span class="name-en">${esc(nameSub(m))}</span>` : ''}</h3>
         ${m.education ? `<ul class="member-edu">${m.education.split('\n').map((x) => x.trim()).filter(Boolean).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
         ${m.bio ? (wide ? `<ul class="member-edu member-career">${String(m.bio).split('\n').map((x) => x.trim()).filter(Boolean).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : `<p class="member-bio">${nl2br(m.bio)}</p>`) : ''}
         <div class="member-links">${links.join('')}</div>
         ${wide ? '' : pubsHTML}
-        ${editable ? `<div class="card-actions"><button class="link-btn" data-edit-member="${esc(m.id)}">정보 수정</button><button class="link-btn" data-add-pub-for="${esc(m.id)}">+ 논문</button><button class="link-btn" data-add-conf-for="${esc(m.id)}">+ 학회 발표</button></div>` : ''}
+        ${editable ? `<div class="card-actions"><button class="link-btn" data-edit-member="${esc(m.id)}">${tr('정보 수정', 'Edit')}</button><button class="link-btn" data-add-pub-for="${esc(m.id)}">+ 논문</button><button class="link-btn" data-add-conf-for="${esc(m.id)}">+ 학회 발표</button></div>` : ''}
       </div>${wide ? pubsHTML : ''}</div>
     </article>`;
   }
@@ -504,12 +513,12 @@
     return `<article class="alumni-card" id="${esc(m.slug)}">
       <img class="alumni-photo" src="${esc(imgUrl(m.photo_url) || PLACEHOLDER)}" alt="" loading="lazy">
       <div class="alumni-body">
-        <div class="alumni-name"><strong>${esc(m.name)}</strong>${m.name_en ? ` <span class="name-en">${esc(m.name_en)}</span>` : ''}${m.grad_year ? ` <span class="alumni-year">${esc(m.grad_year)}</span>` : ''}</div>
+        <div class="alumni-name"><strong>${esc(nameMain(m))}</strong>${nameSub(m) ? ` <span class="name-en">${esc(nameSub(m))}</span>` : ''}${m.grad_year ? ` <span class="alumni-year">${esc(m.grad_year)}</span>` : ''}</div>
         ${m.thesis ? `<div class="alumni-thesis">${esc(m.thesis)}</div>` : ''}
-        ${m.current_position ? `<div class="alumni-now">현재: ${esc(m.current_position)}</div>` : ''}
+        ${m.current_position ? `<div class="alumni-now">${tr('현재', 'Now')}: ${esc(m.current_position)}</div>` : ''}
         <div class="member-links">
-          ${safeUrl(m.homepage) ? `<a href="${esc(safeUrl(m.homepage))}" target="_blank" rel="noopener">홈페이지</a>` : ''}
-          <a href="${link('/publications/')}?member=${esc(m.slug)}">논문</a>
+          ${safeUrl(m.homepage) ? `<a href="${esc(safeUrl(m.homepage))}" target="_blank" rel="noopener">${tr('홈페이지', 'Homepage')}</a>` : ''}
+          <a href="${link('/publications/')}?member=${esc(m.slug)}">${tr('논문', 'Publications')}</a>
           ${editable ? `<button class="link-btn" data-edit-member="${esc(m.id)}">수정</button>` : ''}
         </div>
       </div>
@@ -529,9 +538,9 @@
         ? `<span class="badge patent">${esc(p.patent_status || 'Patent')}</span> ${[p.venue ? `<em>${esc(p.venue)}</em>` : '', p.patent_no ? `No. ${esc(p.patent_no)}` : '', esc(p.event_date ? String(p.event_date).replace(/-/g, '.') : (p.year || ''))].filter(Boolean).join(', ')}`
         : p.pub_type === 'thesis'
         ? `<span class="badge thesis">${esc(DEGREE_LABEL[p.degree] || 'Thesis')}</span> ${[p.venue ? `<em>${esc(p.venue)}</em>` : '', esc(p.year || '')].filter(Boolean).join(', ')}`
-        : `${p.venue ? `<em>${esc(p.venue)}</em>, ` : ''}${esc(p.year || '연도 미상')}`}${p.doi ? ` · <a href="https://doi.org/${esc(p.doi)}" target="_blank" rel="noopener">DOI</a>` : ''}
-        ${canEdit ? ` · <button class="link-btn" data-edit-pub="${esc(p.id)}">수정</button>` : ''}
-        ${p.hidden ? ' · <span class="badge">숨김</span>' : ''}</div>
+        : `${p.venue ? `<em>${esc(p.venue)}</em>, ` : ''}${esc(p.year || tr('연도 미상', 'n.d.'))}`}${p.doi ? ` · <a href="https://doi.org/${esc(p.doi)}" target="_blank" rel="noopener">DOI</a>` : ''}
+        ${canEdit ? ` · <button class="link-btn" data-edit-pub="${esc(p.id)}">${tr('수정', 'Edit')}</button>` : ''}
+        ${p.hidden ? ` · <span class="badge">${tr('숨김', 'Hidden')}</span>` : ''}</div>
     </li>`;
   }
 
@@ -572,7 +581,7 @@
     const img = (g.images || []).map(imgUrl).find(Boolean);
     return `<li><a href="${link('/news/')}#g-${esc(g.id)}">
       ${img ? `<img src="${esc(img)}" alt="" loading="lazy">` : ''}
-      <span class="news-row-text"><span class="news-meta">${g.pinned ? '<span class="badge pin">고정</span>' : ''}<span class="muted">${esc(g.date)}</span></span>
+      <span class="news-row-text"><span class="news-meta">${g.pinned ? `<span class="badge pin">${tr('고정', 'Pinned')}</span>` : ''}<span class="muted">${esc(g.date)}</span></span>
       <strong>${esc(g.title)}</strong></span></a></li>`;
   }
 
@@ -638,9 +647,9 @@
 
   // 연구실 소개 -------------------------------------------------------
   const ABOUT_SECTIONS = [
-    { key: 'about_intro', label: '연구실 소개' },
-    { key: 'about_research', label: '연구 분야' },
-    { key: 'about_join', label: '함께할 연구원 모집' },
+    { key: 'about_intro', label: '연구실 소개', en: 'About the Lab' },
+    { key: 'about_research', label: '연구 분야', en: 'Research' },
+    { key: 'about_join', label: '함께할 연구원 모집', en: 'Join Us' },
   ];
   pages.about = async function () {
     const root = $('#app');
@@ -649,24 +658,26 @@
     const profs = membersAll.filter((m) => m.position === '교수' && m.visible !== false).sort(rankSort);
     // 지도교수: 구성원 정보(사진·학력·소개)를 그대로 보여 줍니다. 수정은 구성원 정보에서.
     const piHTML = profs.length ? `<section class="section about-section" id="pi">
-        <div class="section-head"><h2 class="section-title">지도교수</h2></div>
+        <div class="section-head"><h2 class="section-title">${tr('지도교수', 'Principal Investigator')}</h2></div>
         ${profs.map((m) => {
           const photo = imgUrl(m.photo_url);
           const edu = String(m.education || '').split('\n').map((x) => x.trim()).filter(Boolean);
           return `<div class="card pi-card">
             ${photo ? `<img class="pi-photo" src="${esc(photo)}" alt="${esc(m.name)}" loading="lazy">` : ''}
             <div class="pi-body">
-              <div class="pi-name"><strong>${esc(m.name)}</strong>${m.name_en ? ` <span class="name-en">${esc(m.name_en)}</span>` : ''} <span class="muted">교수</span>
+              <div class="pi-name"><strong>${esc(nameMain(m))}</strong>${nameSub(m) ? ` <span class="name-en">${esc(nameSub(m))}</span>` : ''} <span class="muted">${tr('교수', 'Professor')}</span>
                 ${Auth.admin() ? `<button class="btn btn-sm btn-ghost" data-edit-pi="${esc(m.id)}">수정</button>` : ''}</div>
               ${m.email ? `<div class="small"><a href="mailto:${esc(m.email)}">${esc(m.email)}</a></div>` : ''}
-              ${edu.length ? `<h4 class="pi-h">학력</h4><ul class="member-edu">${edu.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : (Auth.admin() ? '<p class="muted small">학력이 비어 있습니다. 수정 → 학력 칸에 한 줄에 하나씩 적으세요.</p>' : '')}
-              ${m.bio ? `<h4 class="pi-h">경력</h4><ul class="member-edu">${String(m.bio).split('\n').map((x) => x.trim()).filter(Boolean).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+              ${edu.length ? `<h4 class="pi-h">${tr('학력', 'Education')}</h4><ul class="member-edu">${edu.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : (Auth.admin() ? '<p class="muted small">학력이 비어 있습니다. 수정 → 학력 칸에 한 줄에 하나씩 적으세요.</p>' : '')}
+              ${m.bio ? `<h4 class="pi-h">${tr('경력', 'Experience')}</h4><ul class="member-edu">${String(m.bio).split('\n').map((x) => x.trim()).filter(Boolean).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
             </div></div>`;
         }).join('')}</section>` : '';
-    let html = notConfiguredNote() + `<div class="page-head"><h1>연구실 소개</h1></div>`;
+    let html = notConfiguredNote() + `<div class="page-head"><h1>${tr('연구실 소개', 'About')}</h1></div>`;
     ABOUT_SECTIONS.forEach((sec, i) => {
       if (i === 1) html += piHTML;
-      const r = byKey[sec.key] || { title: sec.label, body: '' };
+      const r0 = byKey[sec.key] || { title: sec.label, body: '' };
+      // 영어 화면: 영어 칸이 있으면 영어, 없으면 한국어 그대로
+      const r = EN ? { title: r0.title_en || sec.en, body: (r0.body_en || '').trim() || r0.body } : r0;
       if (!r.body && !Auth.admin()) return;
       html += `<section class="section about-section" id="${sec.key}">
         <div class="section-head"><h2 class="section-title">${esc(r.title || sec.label)}</h2>
@@ -683,11 +694,14 @@
       const r = byKey[sec.key] || { title: sec.label, body: '' };
       const fields = [
         { name: 'title', label: '제목', required: true, wide: true },
-        { name: 'body', label: '내용', type: 'textarea', rows: 14, wide: true, help: '빈 줄로 문단을 나눕니다. "## 소제목", "- 목록" 형식을 쓸 수 있습니다.' },
+        { name: 'body', label: '내용', type: 'textarea', rows: 12, wide: true, help: '빈 줄로 문단을 나눕니다. "## 소제목", "- 목록" 형식을 쓸 수 있습니다.' },
+        { section: 'English (EN 화면용)', note: '비워 두면 영어 화면에도 한국어가 보입니다.' },
+        { name: 'title_en', label: 'Title', wide: true, placeholder: sec.en },
+        { name: 'body_en', label: 'Text', type: 'textarea', rows: 12, wide: true },
       ];
       openModal(`${sec.label} 수정`, formHTML(fields, r), async (form) => {
         const v = readForm(form, fields);
-        const res = await sb.from('site_pages').upsert({ key: sec.key, title: v.title, body: v.body }).select().maybeSingle();
+        const res = await sb.from('site_pages').upsert({ key: sec.key, title: v.title, body: v.body, title_en: v.title_en || '', body_en: v.body_en || '' }).select().maybeSingle();
         if (res.error) throw res.error;
         toast('저장했습니다. 바로 반영됩니다.', 'ok'); pages.about();
       });
@@ -701,7 +715,7 @@
     const pubBox = $('#home-pubs');
     const recent = sortPubs(pubs.filter((p) => !p.hidden)).slice(0, 5);
     pubBox.innerHTML = recent.length ? `<ol class="pub-list">${recent.map((p) => pubItem(p, mm)).join('')}</ol>`
-      : emptyBox('아직 등록된 논문이 없습니다.');
+      : emptyBox(tr('아직 등록된 논문이 없습니다.', 'No publications yet.'));
     const box = $('#home-news');
     const news = sortNews(gallery).slice(0, 5);
     if (news.length) {
@@ -737,30 +751,30 @@
     const wideCard = (m) => memberCard(m, pubsByMember, true);
     const sortCur = (a, b) => (a.sort_order || 100) - (b.sort_order || 100) || byKo(a.name, b.name);
     let html = notConfiguredNote();
-    html += `<div class="page-head"><h1>구성원</h1><div class="page-actions">` +
-      (Auth.approved() ? `<a class="btn btn-primary" href="${link('/my/')}">내 정보 수정</a>` : (sb ? `<a class="btn btn-ghost" href="${link('/login/')}">구성원 로그인</a>` : '')) +
+    html += `<div class="page-head"><h1>${tr('구성원', 'Members')}</h1><div class="page-actions">` +
+      (Auth.approved() ? `<a class="btn btn-primary" href="${link('/my/')}">${tr('내 정보 수정', 'Edit my profile')}</a>` : (sb ? `<a class="btn btn-ghost" href="${link('/login/')}">${tr('구성원 로그인', 'Member login')}</a>` : '')) +
       (Auth.admin() ? `<button class="btn btn-ghost" data-add-member>구성원 추가</button>` : '') +
       `</div></div>`;
     POSITIONS.forEach((pos) => {
       const g = members.filter((m) => m.position === pos).sort(sortCur);
       const isPI = pos === '교수';
-      if (g.length) html += `<section class="section"><h2 class="section-title">${esc(pos)} <span class="muted">${esc(POSITION_EN[pos] || '')}</span></h2><div class="grid ${isPI ? 'grid-pi' : 'grid-members'}">${g.map(isPI ? wideCard : card).join('')}</div></section>`;
+      if (g.length) html += `<section class="section"><h2 class="section-title">${EN ? esc(POSITION_EN[pos] || pos) : `${esc(pos)} <span class="muted">${esc(POSITION_EN[pos] || '')}</span>`}</h2><div class="grid ${isPI ? 'grid-pi' : 'grid-members'}">${g.map(isPI ? wideCard : card).join('')}</div></section>`;
     });
     const others = members.filter((m) => !ALL_POSITIONS.includes(m.position)).sort(sortCur);
-    if (others.length) html += `<section class="section"><h2 class="section-title">기타</h2><div class="grid grid-members">${others.map(card).join('')}</div></section>`;
+    if (others.length) html += `<section class="section"><h2 class="section-title">${tr('기타', 'Others')}</h2><div class="grid grid-members">${others.map(card).join('')}</div></section>`;
     const alumni = members.filter((m) => m.position === '졸업생');
     if (alumni.length) {
-      html += `<section class="section alumni"><h2 class="section-title">졸업생 <span class="muted">Alumni</span></h2>`;
+      html += `<section class="section alumni"><h2 class="section-title">${EN ? 'Alumni' : '졸업생 <span class="muted">Alumni</span>'}</h2>`;
       const byYear = (a, b) => String(b.grad_year || '').localeCompare(String(a.grad_year || '')) || byKo(a.name, b.name);
       DEGREES.forEach(([d, en]) => {
         const g = alumni.filter((m) => m.degree === d).sort(byYear);
-        if (g.length) html += `<h3 class="alumni-degree">${esc(d)} <span class="muted">${esc(en)}</span></h3><div class="alumni-grid">${g.map(alumniCard).join('')}</div>`;
+        if (g.length) html += `<h3 class="alumni-degree">${EN ? esc(en) : `${esc(d)} <span class="muted">${esc(en)}</span>`}</h3><div class="alumni-grid">${g.map(alumniCard).join('')}</div>`;
       });
       const etc = alumni.filter((m) => !DEGREES.some(([d]) => d === m.degree)).sort(byYear);
-      if (etc.length) html += `<h3 class="alumni-degree">기타</h3><div class="alumni-grid">${etc.map(alumniCard).join('')}</div>`;
+      if (etc.length) html += `<h3 class="alumni-degree">${tr('기타', 'Others')}</h3><div class="alumni-grid">${etc.map(alumniCard).join('')}</div>`;
       html += `</section>`;
     }
-    if (!members.length) html += emptyBox('아직 등록된 구성원이 없습니다.');
+    if (!members.length) html += emptyBox(tr('아직 등록된 구성원이 없습니다.', 'No members yet.'));
     root.innerHTML = html;
     const reload = () => pages.members();
     $$('[data-edit-member]', root).forEach((b) => b.addEventListener('click', () => {
@@ -947,14 +961,15 @@
     let tab = PUB_TYPES[q.get('type')] ? q.get('type') : 'journal';
     if (!groups[tab].length && !q.get('type')) tab = Object.keys(groups).find((k) => groups[k].length) || tab;
     const byYear = (list, k) => {
-      if (!list.length) return emptyBox(k === 'thesis' ? '아직 등록된 학위논문이 없습니다. 구성원은 로그인 후 "+ 등록"에서 종류를 Thesis로 골라 등록할 수 있고, ORCID에 올린 학위논문은 매주 자동으로 들어옵니다.' : '아직 등록된 항목이 없습니다.');
+      if (!list.length) return emptyBox(EN ? 'Nothing listed yet.' : k === 'thesis' ? '아직 등록된 학위논문이 없습니다. 구성원은 로그인 후 "+ 등록"에서 종류를 Thesis로 골라 등록할 수 있고, ORCID에 올린 학위논문은 매주 자동으로 들어옵니다.' : '아직 등록된 항목이 없습니다.');
       const years = [];
-      list.forEach((p) => { const y = p.year || '연도 미상'; if (!years.includes(y)) years.push(y); });
-      return years.map((y) => `<section class="pub-year"><h2 class="year-title">${esc(y)}</h2><ol class="pub-list">${list.filter((p) => (p.year || '연도 미상') === y).map((p) => pubItem(p, mm)).join('')}</ol></section>`).join('');
+      const ND = tr('연도 미상', 'n.d.');
+      list.forEach((p) => { const y = p.year || ND; if (!years.includes(y)) years.push(y); });
+      return years.map((y) => `<section class="pub-year"><h2 class="year-title">${esc(y)}</h2><ol class="pub-list">${list.filter((p) => (p.year || ND) === y).map((p) => pubItem(p, mm)).join('')}</ol></section>`).join('');
     };
-    root.innerHTML = notConfiguredNote() + `<div class="page-head"><h1>논문</h1><div class="page-actions">` +
+    root.innerHTML = notConfiguredNote() + `<div class="page-head"><h1>${tr('논문', 'Publications')}</h1><div class="page-actions">` +
       (Auth.approved() ? `<button class="btn btn-primary" data-add-pub>+ 등록</button>` : '') + `</div></div>
-      ${focus ? `<p class="notice">${esc(focus.name)}의 논문만 보는 중입니다. <a href="${link('/publications/')}">연구실 전체 보기 →</a></p>` : ''}
+      ${focus ? `<p class="notice">${EN ? `Showing work by ${esc(nameMain(focus))}.` : `${esc(focus.name)}의 논문만 보는 중입니다.`} <a href="${link('/publications/')}">${tr('연구실 전체 보기 →', 'Show all →')}</a></p>` : ''}
       <div class="tabs pub-tabs">
         ${Object.keys(PUB_TYPES).filter((k) => k !== 'patent' || groups[k].length || k === tab).map((k) => `<button class="tab${tab === k ? ' active' : ''}" data-tab="${k}">${TAB_LABEL[k]} <span class="tab-count">${groups[k].length}</span></button>`).join('')}
       </div>
@@ -1125,10 +1140,10 @@
   pages.news = async function () {
     const root = $('#app');
     const items = sortNews(await load('gallery'));
-    let html = notConfiguredNote() + `<div class="page-head"><h1>소식</h1><div class="page-actions">` +
-      (Auth.approved() ? `<button class="btn btn-primary" data-add-news>소식 올리기</button>` : '') + `</div></div>
-      <p class="hint">논문 게재, 수상, 학회 발표, 연구실 행사와 공지(연구생 모집 등)를 전합니다.</p>`;
-    if (!items.length) html += emptyBox('아직 소식이 없습니다.');
+    let html = notConfiguredNote() + `<div class="page-head"><h1>${tr('소식', 'News')}</h1><div class="page-actions">` +
+      (Auth.approved() ? `<button class="btn btn-primary" data-add-news>${tr('소식 올리기', 'Post news')}</button>` : '') + `</div></div>
+      <p class="hint">${tr('논문 게재, 수상, 학회 발표, 연구실 행사와 공지(연구생 모집 등)를 전합니다.', 'Publications, awards, presentations, lab events and announcements.')}</p>`;
+    if (!items.length) html += emptyBox(tr('아직 소식이 없습니다.', 'No news yet.'));
     html += '<div class="news-board">';
     items.forEach((g) => {
       const mine = Auth.admin() || (Auth.approved() && g.created_by === Auth.uid());
@@ -1136,11 +1151,11 @@
       const hasVideo = (g.videos || []).length || (g.youtube || []).length;
       const hasBody = g.description || imgs.length || hasVideo || mine;
       html += `<details class="news-item${g.pinned ? ' pinned' : ''}" id="g-${esc(g.id)}" data-cat="${esc(g.category || '행사')}"${hasBody ? '' : ' data-empty'}>
-        <summary>${g.pinned ? '<span class="badge pin">고정</span>' : ''}
+        <summary>${g.pinned ? `<span class="badge pin">${tr('고정', 'Pinned')}</span>` : ''}
           <span class="news-title">${esc(g.title)}${imgs.length ? ' <span class="news-ico" title="사진">📷</span>' : ''}${hasVideo ? ' <span class="news-ico" title="영상">▶</span>' : ''}</span>
           <span class="news-date muted">${esc(g.date)}</span></summary>
         <div class="news-body">
-        ${mine ? `<div class="news-tools"><button class="link-btn" data-edit-news="${esc(g.id)}">수정</button></div>` : ''}
+        ${mine ? `<div class="news-tools"><button class="link-btn" data-edit-news="${esc(g.id)}">${tr('수정', 'Edit')}</button></div>` : ''}
         ${g.description ? `<div class="prose-inline">${richText(g.description)}</div>` : ''}
         ${imgs.length ? `<div class="gallery-grid">${imgs.map((src) => `<a href="${esc(src)}" target="_blank" rel="noopener"><img src="${esc(src)}" alt="${esc(g.title)}" loading="lazy"></a>`).join('')}</div>` : ''}
         ${(g.videos || []).map(imgUrl).filter(Boolean).map((src) => `<video class="news-video" src="${esc(src)}" controls preload="metadata" playsinline></video>`).join('')}
@@ -1248,25 +1263,25 @@
 
   async function renderEquipment(root) {
     const items = (await load('equipment')).sort((a, b) => byKo(a.name, b.name));
-    let html = `<div class="section-head"><h2 class="section-title">보유 장비</h2><div class="page-actions">` +
-      (Auth.approved() ? `<button class="btn btn-sm btn-primary" data-add-equip>장비 등록</button>` : '') + `</div></div>`;
-    if (!items.length) html += emptyBox('아직 등록된 장비가 없습니다.');
+    let html = `<div class="section-head"><h2 class="section-title">${tr('보유 장비', 'Equipment')}</h2><div class="page-actions">` +
+      (Auth.approved() ? `<button class="btn btn-sm btn-primary" data-add-equip>${tr('장비 등록', 'Add equipment')}</button>` : '') + `</div></div>`;
+    if (!items.length) html += emptyBox(tr('아직 등록된 장비가 없습니다.', 'No equipment listed yet.'));
     const cats = CATEGORIES.filter((c) => items.some((e) => e.category === c));
     items.forEach((e) => { if (!CATEGORIES.includes(e.category) && !cats.includes(e.category)) cats.push(e.category); });
     cats.forEach((c) => {
-      html += `<div class="equip-cat"><h3 class="equip-cat-title">${esc(c || '기타')}</h3><div class="grid grid-equip">`;
+      html += `<div class="equip-cat"><h3 class="equip-cat-title">${esc(EN ? CAT_EN[c] || c || 'Other' : c || '기타')}</h3><div class="grid grid-equip">`;
       items.filter((e) => e.category === c).forEach((e) => {
-        const spec = [['모델', e.model], ['제조사', e.maker], ['수량', e.quantity], ['도입', e.year]].filter((x) => x[1]);
+        const spec = [[tr('모델', 'Model'), e.model], [tr('제조사', 'Maker'), e.maker], [tr('수량', 'Qty'), e.quantity], [tr('도입', 'Since'), e.year]].filter((x) => x[1]);
         html += `<article class="card equip">
           ${imgUrl(e.photo_url) ? `<div class="equip-photo"><img src="${esc(imgUrl(e.photo_url))}" alt="${esc(e.name)}" loading="lazy"></div>` : ''}
           <div class="equip-body">
-            <div class="equip-top"><h3>${esc(e.name)}</h3><span class="status ${STATUS_CLASS[e.status] || 'off'}">${esc(e.status)}</span></div>
+            <div class="equip-top"><h3>${esc(e.name)}</h3><span class="status ${STATUS_CLASS[e.status] || 'off'}">${esc(EN ? STATUS_EN[e.status] || e.status : e.status)}</span></div>
             ${spec.length ? `<dl class="equip-spec">${spec.map((s) => `<dt>${s[0]}</dt><dd>${esc(s[1])}</dd>`).join('')}</dl>` : ''}
             ${e.description ? `<p class="equip-desc">${nl2br(e.description)}</p>` : ''}
             <div class="equip-foot">
-              ${safeUrl(e.link) ? `<a href="${esc(safeUrl(e.link))}" target="_blank" rel="noopener">사양 보기</a>` : ''}
+              ${safeUrl(e.link) ? `<a href="${esc(safeUrl(e.link))}" target="_blank" rel="noopener">${tr('사양 보기', 'Specs')}</a>` : ''}
               ${Auth.approved() ? `<button class="link-btn" data-edit-equip="${esc(e.id)}">수정</button>` : ''}
-              <span class="muted equip-id">${e.updated_at ? '업데이트 ' + esc(String(e.updated_at).slice(0, 10)) : ''}</span>
+              <span class="muted equip-id">${e.updated_at ? tr('업데이트 ', 'Updated ') + esc(String(e.updated_at).slice(0, 10)) : ''}</span>
             </div>
           </div></article>`;
       });
@@ -1473,6 +1488,7 @@
       email: pv('contact_email', ($('[data-contact="email"]') || {}).textContent || ''),
       phone: pv('contact_phone', ($('[data-contact="phone"]') || {}).textContent || ''),
       address: pv('contact_address', ($('[data-contact="address"]') || {}).textContent || ''),
+      address_en: pv('contact_address_en', ''),
     };
     const pending = accounts.filter((a) => a.status === 'pending');
     const others = accounts.filter((a) => a.status !== 'pending');
@@ -1518,6 +1534,7 @@
           ${fieldHTML({ name: 'contact_email', label: '대표 이메일', type: 'email' }, contact.email || '')}
           ${fieldHTML({ name: 'contact_phone', label: '전화 (선택)' }, contact.phone || '')}
           ${fieldHTML({ name: 'contact_address', label: '주소', wide: true }, contact.address || '')}
+          ${fieldHTML({ name: 'contact_address_en', label: '주소 (영어 화면용)', wide: true, placeholder: 'Kyung Hee University, 1732 Deogyeong-daero, Giheung-gu, Yongin-si, Gyeonggi-do, Korea' }, contact.address_en || '')}
           <div class="form-actions wide"><span class="spacer"></span><button class="btn btn-primary" type="submit">연락처 저장</button></div>
         </form>
       </section>
@@ -1591,6 +1608,7 @@
         { key: 'contact_email', title: '대표 이메일', body: email },
         { key: 'contact_phone', title: '전화', body: f.contact_phone.value.trim() },
         { key: 'contact_address', title: '주소', body: f.contact_address.value.trim() },
+        { key: 'contact_address_en', title: 'Address (EN)', body: f.contact_address_en.value.trim() },
       ];
       const r = await sb.from('site_pages').upsert(rows);
       if (r.error) return toast(errMsg(r.error), 'err');
@@ -1607,7 +1625,7 @@
   async function applyContact() {
     const rows = await load('site_pages');
     const get = (k) => { const r = rows.find((x) => x.key === k); return r ? r.body.trim() : null; };
-    const vals = { email: get('contact_email'), address: get('contact_address'), phone: get('contact_phone') };
+    const vals = { email: get('contact_email'), address: (EN && get('contact_address_en')) || get('contact_address'), phone: get('contact_phone') };
     Object.entries(vals).forEach(([k, v]) => {
       if (v === null) return;
       $$(`[data-contact="${k}"]`).forEach((el) => {
@@ -1619,7 +1637,23 @@
     return vals;
   }
 
+  function applyLang() {
+    const btn = $('[data-lang-toggle]');
+    if (btn) {
+      btn.textContent = EN ? '한국어' : 'EN';
+      btn.setAttribute('aria-label', EN ? '한국어로 보기' : 'View in English');
+      btn.addEventListener('click', () => { try { localStorage.setItem('lab.lang', EN ? 'ko' : 'en'); } catch (e) { /* 저장 안 되면 무시 */ } location.reload(); });
+    }
+    if (!EN) return;
+    document.documentElement.lang = 'en';
+    $$('[data-en]').forEach((el) => { el.textContent = el.dataset.en; });
+    $$('[data-en-html]').forEach((el) => { el.innerHTML = esc(el.dataset.enHtml).replace(/\|/g, '<br>'); });
+    const t = document.body.dataset.titleEn;
+    document.title = (t ? t + ' | ' : '') + 'Clinical Biomechanics Lab';
+  }
+
   async function boot() {
+    applyLang();
     applyContact().catch(() => {});
     $$('img[data-hide-on-error]').forEach((img) => {
       const hide = () => img.remove();

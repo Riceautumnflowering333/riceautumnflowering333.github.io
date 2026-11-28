@@ -672,3 +672,6 @@ alter table public.publications add constraint publications_patent_check
 alter table public.gallery drop constraint if exists gallery_category_check;
 alter table public.gallery add constraint gallery_category_check
   check (category in ('공지', '논문', '수상', '학회·발표', '행사', '영상', '기타'));
+-- 011: 영어 화면용 칸 (소개 페이지 글·연락처 영문 주소)
+alter table public.site_pages add column if not exists title_en text not null default '' check (char_length(title_en) <= 100);
+alter table public.site_pages add column if not exists body_en  text not null default '' check (char_length(body_en) <= 20000);
