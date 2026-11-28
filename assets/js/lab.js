@@ -339,7 +339,7 @@
     { name: 'orcid', label: 'ORCID', placeholder: '0000-0002-1825-0097', help: '모르면 영문 이름을 적고 "찾기"를 누르세요. 없으면 orcid.org 에서 무료로 만들 수 있습니다.' },
     { name: 'semantic_scholar', label: 'Semantic Scholar 저자 ID (선택)', placeholder: '숫자 또는 저자 페이지 주소', help: '"찾기"로 고르면 ORCID에 없는 논문까지 가져옵니다.' },
     { name: 'homepage', label: '개인 홈페이지 (선택)', placeholder: 'https://' },
-    { section: '졸업생 정보', note: '직위를 "졸업생"으로 바꿀 때 함께 적어 주세요.' },
+    { section: '졸업 · 학위논문', note: '졸업 학위(석사·박사)와 학위논문 제목을 적으면 논문 페이지 Thesis와 구성원 카드에 자동으로 표시됩니다.' },
     { name: 'degree', label: '졸업 학위', type: 'select', options: DEGREES.map((d) => d[0]), empty: '선택 안 함' },
     { name: 'grad_year', label: '졸업 연도', placeholder: '2026' },
     { name: 'thesis', label: '학위논문 제목', wide: true },
@@ -519,7 +519,7 @@
   function pubItem(p, memberMap) {
     const slugs = (p.member_ids || []).map((id) => memberMap[id] && memberMap[id].slug).filter(Boolean);
     const u = safeUrl(p.url) || (p.doi ? 'https://doi.org/' + p.doi : '');
-    const canEdit = Auth.admin() || (Auth.approved() && p.created_by && p.created_by === Auth.uid());
+    const canEdit = !p.virtual && (Auth.admin() || (Auth.approved() && p.created_by && p.created_by === Auth.uid()));
     return `<li class="pub${p.hidden ? ' is-hidden' : ''}" data-members="${esc(slugs.join(' '))}">
       <div class="pub-title">${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(p.title)}</a>` : esc(p.title)}</div>
       ${p.authors ? `<div class="pub-authors">${esc(p.authors)}</div>` : ''}
@@ -550,6 +550,16 @@
   const DEGREE_LABEL = { master: "Master's Thesis", doctoral: 'Doctoral Dissertation' };
   const DEGREE_KEY = { "Master's Thesis": 'master', 'Doctoral Dissertation': 'doctoral' };
   const typeOf = (p) => (PUB_TYPES[p.pub_type] ? p.pub_type : 'journal');
+
+  // 구성원 정보의 '학위논문 제목'(졸업 학위 석사·박사)을 Thesis 항목으로 자동 표시
+  function withMemberTheses(pubs, members) {
+    const norm = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9가-힣]/g, '');
+    const have = new Set(pubs.filter((p) => p.pub_type === 'thesis').map((p) => norm(p.title)));
+    const extra = members.filter((m) => m.visible !== false && m.thesis && /^(석사|박사)$/.test(m.degree || '') && !have.has(norm(m.thesis)))
+      .map((m) => ({ id: 'm-' + m.id, virtual: true, pub_type: 'thesis', title: m.thesis, authors: m.name_en || m.name, venue: 'Kyung Hee University',
+        year: m.grad_year ? parseInt(m.grad_year, 10) : null, degree: m.degree === '박사' ? 'doctoral' : 'master', member_ids: [m.id], hidden: false }));
+    return pubs.concat(extra);
+  }
 
   function sortPubs(pubs) {
     return pubs.slice().sort((a, b) => (b.year || 0) - (a.year || 0) || String(b.event_date || '').localeCompare(String(a.event_date || '')) || byKo(a.title, b.title));
@@ -687,7 +697,7 @@
     const [membersAll, pubsAll] = await Promise.all([load('members'), load('publications')]);
     const members = membersAll.filter((m) => m.visible !== false || Auth.admin());
     const pubsByMember = {};
-    sortPubs(pubsAll.filter((p) => !p.hidden)).forEach((p) => (p.member_ids || []).forEach((id) => { (pubsByMember[id] = pubsByMember[id] || []).push(p); }));
+    sortPubs(withMemberTheses(pubsAll, membersAll).filter((p) => !p.hidden)).forEach((p) => (p.member_ids || []).forEach((id) => { (pubsByMember[id] = pubsByMember[id] || []).push(p); }));
     const card = (m) => memberCard(m, pubsByMember, false);
     const wideCard = (m) => memberCard(m, pubsByMember, true);
     const sortCur = (a, b) => (a.sort_order || 100) - (b.sort_order || 100) || byKo(a.name, b.name);
@@ -890,7 +900,8 @@
 
   pages.publications = async function () {
     const root = $('#app');
-    const [pubsAll, members] = await Promise.all([load('publications'), load('members')]);
+    const [pubsRaw, members] = await Promise.all([load('publications'), load('members')]);
+    const pubsAll = withMemberTheses(pubsRaw, members);
     const mm = Object.fromEntries(members.map((m) => [m.id, m]));
     let pubs = sortPubs(pubsAll.filter((p) => !p.hidden || Auth.admin()));
     const q = new URLSearchParams(location.search);
