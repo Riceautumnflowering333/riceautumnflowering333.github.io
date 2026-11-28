@@ -1,0 +1,464 @@
+-- =====================================================================
+--  임상운동역학연구실 홈페이지 — Supabase 초기 설정
+--  Supabase 대시보드 → SQL Editor → New query → 이 파일 전체 붙여넣기 → Run
+--
+--  ★ 아래 admin_email 이 관리자 이메일입니다 (다른 Supabase 프로젝트에 쓸 때는 바꾸세요).
+--    이 이메일로 가입한 계정은 승인 없이 바로 관리자가 됩니다.
+-- =====================================================================
+
+-- 0. 설정 ------------------------------------------------------------
+create table if not exists public.settings (
+  key   text primary key,
+  value text
+);
+alter table public.settings enable row level security;   -- 정책 없음 = 외부에서 읽기/쓰기 불가
+
+insert into public.settings (key, value)
+values ('admin_email', 'qkrwngh10@khu.ac.kr')
+on conflict (key) do update set value = excluded.value;
+
+
+-- 1. 계정 (가입 신청 → 관리자 승인) -----------------------------------
+create table if not exists public.accounts (
+  user_id      uuid primary key references auth.users(id) on delete cascade,
+  email        text not null,
+  display_name text not null default '',
+  requested_position text not null default '',
+  status       text not null default 'pending' check (status in ('pending', 'approved', 'rejected')),
+  is_admin     boolean not null default false,
+  must_change_password boolean not null default false,
+  created_at   timestamptz not null default now()
+);
+alter table public.accounts enable row level security;
+alter table public.accounts add column if not exists must_change_password boolean not null default false;
+
+
+-- 2. 구성원 ----------------------------------------------------------
+create table if not exists public.members (
+  id               uuid primary key default gen_random_uuid(),
+  user_id          uuid unique references auth.users(id) on delete set null,
+  slug             text unique not null default ('m-' || substr(md5(random()::text), 1, 8)),
+  name             text not null,
+  name_en          text not null default '',
+  position         text not null default '석사과정',
+  email            text not null default '',
+  research         text not null default '',
+  bio              text not null default '',
+  photo_url        text not null default '',
+  orcid            text not null default '',
+  semantic_scholar text not null default '',
+  scholar_url      text not null default '',
+  homepage         text not null default '',
+  joined           text not null default '',
+  degree           text not null default '',
+  grad_year        text not null default '',
+  thesis           text not null default '',
+  current_position text not null default '',
+  pub_from         int,
+  pub_until        int,
+  sort_order       int not null default 100,
+  visible          boolean not null default true,
+  created_at       timestamptz not null default now(),
+  updated_at       timestamptz not null default now()
+);
+alter table public.members enable row level security;
+
+
+-- 3. 갤러리 ----------------------------------------------------------
+create table if not exists public.gallery (
+  id          uuid primary key default gen_random_uuid(),
+  title       text not null,
+  date        date not null default current_date,
+  description text not null default '',
+  images      text[] not null default '{}',
+  created_by  uuid references auth.users(id) on delete set null default auth.uid(),
+  created_at  timestamptz not null default now()
+);
+alter table public.gallery enable row level security;
+
+
+-- 4. 장비 ------------------------------------------------------------
+create table if not exists public.equipment (
+  id          uuid primary key default gen_random_uuid(),
+  name        text not null,
+  category    text not null default '기타',
+  model       text not null default '',
+  maker       text not null default '',
+  quantity    text not null default '',
+  status      text not null default '사용 가능'
+              check (status in ('사용 가능', '대여 중', '점검·수리 중', '사용 중지')),
+  year        text not null default '',
+  description text not null default '',
+  link        text not null default '',
+  photo_url   text not null default '',
+  updated_by  uuid references auth.users(id) on delete set null default auth.uid(),
+  updated_at  timestamptz not null default now(),
+  created_at  timestamptz not null default now()
+);
+alter table public.equipment enable row level security;
+
+
+-- 5. 논문 ------------------------------------------------------------
+create table if not exists public.publications (
+  id          uuid primary key default gen_random_uuid(),
+  key         text unique not null default '',
+  title       text not null,
+  authors     text not null default '',
+  venue       text not null default '',
+  year        int,
+  doi         text not null default '',
+  url         text not null default '',
+  member_ids  uuid[] not null default '{}',
+  source      text not null default 'manual' check (source in ('manual', 'auto')),
+  hidden      boolean not null default false,
+  created_by  uuid references auth.users(id) on delete set null default auth.uid(),
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+alter table public.publications enable row level security;
+
+
+-- 6. 권한 확인 함수 ----------------------------------------------------
+create or replace function public.is_approved() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.accounts where user_id = auth.uid() and status = 'approved');
+$$;
+
+create or replace function public.is_admin() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.accounts where user_id = auth.uid() and status = 'approved' and is_admin);
+$$;
+
+create or replace function public.is_service() returns boolean
+language sql stable as $$
+  select coalesce(auth.role(), '') = 'service_role';
+$$;
+
+
+-- 7. 트리거 ----------------------------------------------------------
+-- 7-1. 가입하면 계정 행 생성 (관리자 이메일이면 바로 승인 + 관리자)
+create or replace function public.handle_new_user() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  admin_email text;
+  is_boot boolean;
+begin
+  select value into admin_email from public.settings where key = 'admin_email';
+  is_boot := lower(new.email) = lower(coalesce(admin_email, ''));
+  insert into public.accounts (user_id, email, display_name, requested_position, status, is_admin)
+  values (new.id, new.email,
+          coalesce(new.raw_user_meta_data ->> 'name', ''),
+          coalesce(new.raw_user_meta_data ->> 'position', ''),
+          case when is_boot then 'approved' else 'pending' end,
+          is_boot)
+  on conflict (user_id) do nothing;
+  if is_boot then
+    perform public.ensure_member(new.id);
+  end if;
+  return new;
+end $$;
+
+-- 승인된 계정에 구성원 카드가 없으면 만들어 줍니다
+create or replace function public.ensure_member(uid uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare a public.accounts;
+begin
+  select * into a from public.accounts where user_id = uid;
+  if a.user_id is null or exists (select 1 from public.members where user_id = uid) then
+    return;
+  end if;
+  perform set_config('lab.bypass', 'on', true);   -- 아래 insert 는 보호 트리거를 건너뜀
+  insert into public.members (user_id, name, position, email)
+  values (uid,
+          coalesce(nullif(a.display_name, ''), split_part(a.email, '@', 1)),
+          coalesce(nullif(a.requested_position, ''), '석사과정'),
+          a.email);
+  perform set_config('lab.bypass', 'off', true);
+end $$;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+-- 7-2. 계정 변경 보호: 관리자만 바꿀 수 있고, 마지막 관리자는 해제 불가
+create or replace function public.accounts_guard() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if coalesce(current_setting('lab.bypass', true), 'off') = 'on' then
+    return new;
+  end if;
+  if not public.is_service() then
+    if not public.is_admin() then
+      raise exception '관리자만 계정을 변경할 수 있습니다.';
+    end if;
+    new.user_id := old.user_id;
+    new.email := old.email;
+    if old.is_admin and old.status = 'approved'
+       and (not new.is_admin or new.status <> 'approved')
+       and (select count(*) from public.accounts where is_admin and status = 'approved') <= 1 then
+      raise exception '마지막 관리자는 해제할 수 없습니다. 다른 관리자를 먼저 지정하세요.';
+    end if;
+  end if;
+  if new.is_admin and new.status <> 'approved' then
+    new.is_admin := false;
+  end if;
+  return new;
+end $$;
+
+create or replace function public.accounts_after() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.status = 'approved' and old.status is distinct from 'approved' then
+    perform public.ensure_member(new.user_id);
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists accounts_guard on public.accounts;
+create trigger accounts_guard before update on public.accounts
+  for each row execute function public.accounts_guard();
+drop trigger if exists accounts_after on public.accounts;
+create trigger accounts_after after update on public.accounts
+  for each row execute function public.accounts_after();
+
+-- 7-3. 구성원: 일반 사용자는 연결 계정·주소(slug)·공개 여부·정렬을 못 바꿈
+create or replace function public.members_guard() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() and not public.is_service()
+     and coalesce(current_setting('lab.bypass', true), 'off') <> 'on' then
+    if tg_op = 'UPDATE' then
+      new.user_id := old.user_id;
+      new.slug := old.slug;
+      new.visible := old.visible;
+      new.sort_order := old.sort_order;
+    else
+      new.user_id := auth.uid();
+      new.visible := true;
+      new.sort_order := 100;
+    end if;
+  end if;
+  new.updated_at := now();
+  return new;
+end $$;
+drop trigger if exists members_guard on public.members;
+create trigger members_guard before insert or update on public.members
+  for each row execute function public.members_guard();
+
+-- 7-4. 장비: 수정자·시각 기록
+create or replace function public.equipment_touch() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  new.updated_at := now();
+  if auth.uid() is not null then new.updated_by := auth.uid(); end if;
+  return new;
+end $$;
+drop trigger if exists equipment_touch on public.equipment;
+create trigger equipment_touch before insert or update on public.equipment
+  for each row execute function public.equipment_touch();
+
+-- 7-5. 논문: 중복 확인용 key 자동 계산, 일반 사용자는 숨김/출처 변경 불가
+create or replace function public.publications_guard() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  new.doi := lower(trim(regexp_replace(coalesce(new.doi, ''), '^https?://(dx\.)?doi\.org/', '', 'i')));
+  new.key := case when new.doi <> '' then 'doi:' || new.doi
+                  else 't:' || regexp_replace(lower(new.title), '[^0-9a-z가-힣]', '', 'g') end;
+  if not public.is_admin() and not public.is_service() then
+    if tg_op = 'UPDATE' then
+      new.hidden := old.hidden;
+      new.source := old.source;
+      new.created_by := old.created_by;
+    else
+      new.hidden := false;
+      new.source := 'manual';
+      new.created_by := auth.uid();
+    end if;
+  end if;
+  new.updated_at := now();
+  return new;
+end $$;
+drop trigger if exists publications_guard on public.publications;
+create trigger publications_guard before insert or update on public.publications
+  for each row execute function public.publications_guard();
+
+
+-- 7-6. 관리자 비밀번호 초기화 (메일 없이 즉시)
+--  관리자가 누르면 임시 비밀번호를 만들어 한 번만 보여 줍니다.
+--  본인은 그 비밀번호로 로그인한 뒤 바로 새 비밀번호를 정하게 됩니다. (누구도 본인 비밀번호는 볼 수 없음)
+create extension if not exists pgcrypto with schema extensions;
+
+create or replace function public.admin_reset_password(target uuid) returns text
+language plpgsql security definer set search_path = public, extensions as $$
+declare
+  chars text := 'ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+  temp  text := '';
+  i     int;
+begin
+  if not public.is_admin() then
+    raise exception '관리자만 비밀번호를 초기화할 수 있습니다.';
+  end if;
+  if not exists (select 1 from auth.users where id = target) then
+    raise exception '계정을 찾을 수 없습니다.';
+  end if;
+  for i in 1..10 loop
+    temp := temp || substr(chars, 1 + (get_byte(gen_random_bytes(1), 0) % length(chars)), 1);
+  end loop;
+  update auth.users
+     set encrypted_password = crypt(temp, gen_salt('bf')),
+         updated_at = now()
+   where id = target;
+  -- 기존 로그인 세션 끊기 (있으면)
+  begin
+    execute 'delete from auth.sessions where user_id = $1' using target;
+  exception when others then null;
+  end;
+  perform set_config('lab.bypass', 'on', true);
+  update public.accounts set must_change_password = true where user_id = target;
+  perform set_config('lab.bypass', 'off', true);
+  return temp;
+end $$;
+
+-- 본인이 새 비밀번호로 바꾼 뒤 호출 → '비밀번호 변경 필요' 표시 해제
+create or replace function public.clear_password_flag() returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  perform set_config('lab.bypass', 'on', true);
+  update public.accounts set must_change_password = false where user_id = auth.uid();
+  perform set_config('lab.bypass', 'off', true);
+end $$;
+
+revoke all on function public.admin_reset_password(uuid) from public, anon;
+grant execute on function public.admin_reset_password(uuid) to authenticated;
+revoke all on function public.clear_password_flag() from public, anon;
+grant execute on function public.clear_password_flag() to authenticated;
+
+
+-- 7-7. 입력값 검사 (주소는 https:// 만, 글자 수 제한) — 화면을 거치지 않은 요청도 막습니다
+create or replace function public.all_https(arr text[]) returns boolean
+language sql immutable as $$
+  select coalesce(bool_and(u ~ '^https://'), true) from unnest(arr) as u;
+$$;
+create or replace function public.ok_url(u text) returns boolean
+language sql immutable as $$ select u = '' or u ~ '^https?://[^\s<>"]+$'; $$;
+create or replace function public.ok_img(u text) returns boolean
+language sql immutable as $$ select u = '' or u ~ '^https://[^\s<>"]+$'; $$;
+
+alter table public.members drop constraint if exists members_checks;
+alter table public.members add constraint members_checks check (
+  public.ok_img(photo_url) and public.ok_url(scholar_url) and public.ok_url(homepage)
+  and char_length(name) between 1 and 60 and char_length(name_en) <= 80
+  and char_length(bio) <= 2000 and char_length(research) <= 300 and char_length(thesis) <= 300
+  and char_length(current_position) <= 200 and char_length(email) <= 200);
+alter table public.gallery drop constraint if exists gallery_checks;
+alter table public.gallery add constraint gallery_checks check (
+  public.all_https(images) and cardinality(images) <= 30
+  and char_length(title) between 1 and 200 and char_length(description) <= 3000);
+alter table public.equipment drop constraint if exists equipment_checks;
+alter table public.equipment add constraint equipment_checks check (
+  public.ok_img(photo_url) and public.ok_url(link)
+  and char_length(name) between 1 and 200 and char_length(description) <= 3000);
+alter table public.publications drop constraint if exists publications_checks;
+alter table public.publications add constraint publications_checks check (
+  public.ok_url(url) and char_length(title) between 1 and 500
+  and char_length(authors) <= 3000 and char_length(venue) <= 300);
+
+
+-- 8. 접근 정책 (RLS) ---------------------------------------------------
+-- 계정
+drop policy if exists accounts_select on public.accounts;
+create policy accounts_select on public.accounts for select to authenticated
+  using (user_id = auth.uid() or public.is_admin());
+drop policy if exists accounts_update on public.accounts;
+create policy accounts_update on public.accounts for update to authenticated
+  using (public.is_admin()) with check (public.is_admin());
+
+-- 구성원
+drop policy if exists members_select on public.members;
+create policy members_select on public.members for select to anon, authenticated
+  using (visible or public.is_admin() or user_id = auth.uid());
+drop policy if exists members_insert on public.members;
+create policy members_insert on public.members for insert to authenticated
+  with check (public.is_admin() or (public.is_approved() and user_id = auth.uid()));
+drop policy if exists members_update on public.members;
+create policy members_update on public.members for update to authenticated
+  using (public.is_admin() or (public.is_approved() and user_id = auth.uid()))
+  with check (public.is_admin() or (public.is_approved() and user_id = auth.uid()));
+drop policy if exists members_delete on public.members;
+create policy members_delete on public.members for delete to authenticated
+  using (public.is_admin());
+
+-- 갤러리
+drop policy if exists gallery_select on public.gallery;
+create policy gallery_select on public.gallery for select to anon, authenticated using (true);
+drop policy if exists gallery_insert on public.gallery;
+create policy gallery_insert on public.gallery for insert to authenticated
+  with check (public.is_approved() and created_by = auth.uid());
+drop policy if exists gallery_update on public.gallery;
+create policy gallery_update on public.gallery for update to authenticated
+  using (public.is_admin() or (public.is_approved() and created_by = auth.uid()));
+drop policy if exists gallery_delete on public.gallery;
+create policy gallery_delete on public.gallery for delete to authenticated
+  using (public.is_admin() or (public.is_approved() and created_by = auth.uid()));
+
+-- 장비 (승인된 구성원 누구나 등록·수정, 삭제는 관리자)
+drop policy if exists equipment_select on public.equipment;
+create policy equipment_select on public.equipment for select to anon, authenticated using (true);
+drop policy if exists equipment_insert on public.equipment;
+create policy equipment_insert on public.equipment for insert to authenticated
+  with check (public.is_approved());
+drop policy if exists equipment_update on public.equipment;
+create policy equipment_update on public.equipment for update to authenticated
+  using (public.is_approved()) with check (public.is_approved());
+drop policy if exists equipment_delete on public.equipment;
+create policy equipment_delete on public.equipment for delete to authenticated
+  using (public.is_admin());
+
+-- 논문
+drop policy if exists publications_select on public.publications;
+create policy publications_select on public.publications for select to anon, authenticated
+  using (not hidden or public.is_admin());
+drop policy if exists publications_insert on public.publications;
+create policy publications_insert on public.publications for insert to authenticated
+  with check (public.is_approved());
+drop policy if exists publications_update on public.publications;
+create policy publications_update on public.publications for update to authenticated
+  using (public.is_admin() or (public.is_approved() and created_by = auth.uid()));
+drop policy if exists publications_delete on public.publications;
+create policy publications_delete on public.publications for delete to authenticated
+  using (public.is_admin() or (public.is_approved() and created_by = auth.uid() and source = 'manual'));
+
+
+-- 9. 사진 저장소 ------------------------------------------------------
+-- 공개 읽기, 사진만(JPG/PNG/WebP), 한 장 최대 5MB
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('media', 'media', true, 5242880, array['image/jpeg', 'image/png', 'image/webp'])
+on conflict (id) do update set public = true,
+  file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists media_read on storage.objects;
+create policy media_read on storage.objects for select
+  using (bucket_id = 'media');
+drop policy if exists media_insert on storage.objects;
+create policy media_insert on storage.objects for insert to authenticated
+  with check (bucket_id = 'media' and public.is_approved()
+              and (storage.foldername(name))[1] = auth.uid()::text);
+drop policy if exists media_update on storage.objects;
+create policy media_update on storage.objects for update to authenticated
+  using (bucket_id = 'media' and public.is_approved()
+         and (storage.foldername(name))[1] = auth.uid()::text);
+drop policy if exists media_delete on storage.objects;
+create policy media_delete on storage.objects for delete to authenticated
+  using (bucket_id = 'media' and ((storage.foldername(name))[1] = auth.uid()::text or public.is_admin()));
+
+
+-- 10. 데이터 API 접근 권한 ---------------------------------------------
+grant usage on schema public to anon, authenticated;
+grant select on public.members, public.gallery, public.equipment, public.publications to anon, authenticated;
+grant insert, update, delete on public.members, public.gallery, public.equipment, public.publications to authenticated;
+grant select, update on public.accounts to authenticated;
+grant execute on function public.is_admin(), public.is_approved(), public.is_service() to anon, authenticated;
+grant all on all tables in schema public to service_role;
+
+-- 끝. 이제 홈페이지에서 관리자 이메일로 회원가입하세요.

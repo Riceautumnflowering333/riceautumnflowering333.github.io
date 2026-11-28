@@ -1,0 +1,67 @@
+# ============================================================
+#  연구실 홈페이지 기본 설정 — 이 파일만 고치면 이름·소개·연락처가 바뀝니다
+# ============================================================
+
+title: "임상운동역학연구실"
+title_en: "Clinical Biomechanics Lab"
+university: "경희대학교 체육학과"
+description: "임상 현장의 문제를 인체 움직임의 역학으로 연구합니다."
+
+# 학교 로고 — 학교 공식 UI 파일(배경 투명 PNG 또는 SVG)을 assets/img/ 에 넣고 경로를 적습니다.
+# 비워 두면 로고 없이 글자만 표시됩니다.
+logo: "/assets/img/khu-logo.png"
+favicon: ""   # 브라우저 탭 아이콘 (비우면 logo 사용)
+
+# GitHub 저장소 주소 (조직명/저장소명) — 참고용
+repository: "khu-cbm/khu-cbm.github.io"
+
+# Supabase 연결 정보 — Supabase 대시보드 → Project Settings → API 에서 복사
+#  url: Project URL / anon_key: anon(public) 또는 publishable 키
+#  ※ 이 두 값은 공개되어도 안전합니다 (권한은 DB 정책으로 막혀 있음).
+#  ※ service_role / secret 키는 절대 여기에 넣지 마세요!
+supabase:
+  url: "https://rilbtpeuziblxkrotvok.supabase.co"
+  anon_key: "sb_publishable_rZVGpZ2-iD5IjKvPob3ayA_5di626fn"
+
+# 저장소 이름이 "조직명.github.io"이면 비워 두고,
+# 다른 이름(예: lab-website)이면 "/lab-website" 처럼 적습니다.
+baseurl: ""
+url: "https://khu-cbm.github.io"
+
+# 홈 화면 소개
+intro: |
+  임상운동역학연구실은 보행과 일상·스포츠 동작의 역학적 원리를 분석하고,
+  웨어러블 센서와 AI를 활용해 낙상·부상 예방과 재활에 기여하는 연구를 합니다.
+
+research_areas:
+  - title: "보행 분석"
+    desc: "IMU·모션캡처 기반 보행 특성 분석과 낙상 위험 평가"
+  - title: "스포츠 바이오메카닉스"
+    desc: "스포츠 동작의 운동학·운동역학 분석"
+  - title: "웨어러블 & AI"
+    desc: "웨어러블 센서 데이터와 딥러닝을 활용한 동작 인식"
+
+contact:
+  address: "경기도 용인시 기흥구 덕영대로 1732 경희대학교 국제캠퍼스"
+  email: "lab@example.com"
+  phone: ""
+  map_url: ""   # 네이버/구글 지도 링크 (선택)
+
+# 구성원 페이지에 보여줄 직위 순서 (폼의 선택지와 같아야 합니다)
+positions:
+  - 교수
+  - 박사후연구원
+  - 연구원
+  - 박사과정
+  - 석사과정
+  - 학부연구생
+
+# 아래는 건드리지 않아도 됩니다
+lang: ko
+exclude:
+  - README.md
+  - ADMIN_GUIDE.md
+  - SECURITY.md
+  - scripts
+  - supabase
+  - .github

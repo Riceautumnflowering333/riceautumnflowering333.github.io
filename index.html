@@ -1,0 +1,38 @@
+---
+layout: default
+page_id: home
+---
+<section class="hero">
+  <p class="eyebrow">{{ site.university }}</p>
+  <h1>{{ site.title_en }}</h1>
+  <p class="hero-sub">{{ site.intro }}</p>
+</section>
+
+<section class="section">
+  <h2 class="section-title">연구 분야</h2>
+  <div class="grid grid-3">
+    {% for area in site.research_areas %}
+    <div class="card area"><h3>{{ area.title }}</h3><p>{{ area.desc }}</p></div>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="section">
+  <div class="section-head"><h2 class="section-title">최근 논문</h2><a class="more" href="{{ '/publications/' | relative_url }}">전체 보기 →</a></div>
+  <div id="home-pubs"><p class="loading">불러오는 중…</p></div>
+</section>
+
+<section class="section" id="home-gallery-section" hidden>
+  <div class="section-head"><h2 class="section-title">연구실 소식</h2><a class="more" href="{{ '/gallery/' | relative_url }}">갤러리 →</a></div>
+  <div class="grid grid-3" id="home-gallery"></div>
+</section>
+
+<section class="section">
+  <h2 class="section-title">연락처</h2>
+  <div class="card contact">
+    <p><span class="label">주소</span>{{ site.contact.address }}</p>
+    {% if site.contact.email != "" %}<p><span class="label">이메일</span><a href="mailto:{{ site.contact.email }}">{{ site.contact.email }}</a></p>{% endif %}
+    {% if site.contact.phone != "" %}<p><span class="label">전화</span>{{ site.contact.phone }}</p>{% endif %}
+    {% if site.contact.map_url != "" %}<p><a href="{{ site.contact.map_url }}" target="_blank" rel="noopener">지도 보기 →</a></p>{% endif %}
+  </div>
+</section>

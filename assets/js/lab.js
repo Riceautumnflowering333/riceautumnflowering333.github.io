@@ -1,0 +1,995 @@
+/* =====================================================================
+ *  연구실 홈페이지 스크립트
+ *  - 공개 페이지: Supabase에서 바로 읽어서 표시 (실패하면 매일 백업본 사용)
+ *  - 로그인/가입, 내 정보, 관리자, 갤러리·장비·논문 편집
+ * ===================================================================== */
+(function () {
+  'use strict';
+
+  const C = window.LAB_CONFIG || {};
+  const BASE = C.baseurl || '';
+  const POSITIONS = C.positions || ['교수', '박사후연구원', '연구원', '박사과정', '석사과정', '학부연구생'];
+  const ALL_POSITIONS = POSITIONS.concat(['졸업생']);
+  const DEGREES = [['박사', 'Ph.D.'], ['석사', 'M.S.'], ['박사후연구원', 'Postdoc'], ['연구원', 'Researcher'], ['학사', 'B.S.']];
+  const CATEGORIES = ['모션캡처', '힘·압력 측정', '근전도', 'IMU·웨어러블', '컴퓨터·소프트웨어', '기타'];
+  const STATUSES = ['사용 가능', '대여 중', '점검·수리 중', '사용 중지'];
+  const STATUS_CLASS = { '사용 가능': 'ok', '대여 중': 'busy', '점검·수리 중': 'warn', '사용 중지': 'off' };
+
+  const configured = !!(C.supabaseUrl && C.supabaseKey && !/YOUR-PROJECT/.test(C.supabaseUrl));
+  const sb = configured && window.supabase ? window.supabase.createClient(C.supabaseUrl, C.supabaseKey) : null;
+
+  // ------------------------------------------------------------------ utils
+  const $ = (s, r) => (r || document).querySelector(s);
+  const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
+  const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const nl2br = (v) => esc(v).replace(/\n/g, '<br>');
+  const link = (p) => BASE + p;
+  const safeUrl = (u) => (/^https?:\/\//i.test(String(u || '').trim()) ? String(u).trim() : '');
+  const PLACEHOLDER = link('/assets/img/placeholder-person.svg');
+  const imgUrl = (u) => (/^https:\/\//i.test(String(u || '')) ? String(u) : '');
+  const byKo = (a, b) => String(a || '').localeCompare(String(b || ''), 'ko');
+
+  function toast(msg, type) {
+    let box = $('#toast-box');
+    if (!box) { box = document.createElement('div'); box.id = 'toast-box'; document.body.appendChild(box); }
+    const t = document.createElement('div');
+    t.className = 'toast ' + (type || '');
+    t.textContent = msg;
+    box.appendChild(t);
+    setTimeout(() => t.classList.add('show'), 10);
+    setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 300); }, 3500);
+  }
+
+  function errMsg(e) {
+    const m = (e && (e.message || e.error_description || e.msg)) || String(e);
+    if (/duplicate key.*publications_key/i.test(m)) return '이미 등록된 논문입니다.';
+    if (/duplicate key.*members_user_id/i.test(m)) return '이미 구성원 카드가 있습니다.';
+    if (/row-level security|permission denied/i.test(m)) return '권한이 없습니다. 승인된 계정인지 확인해 주세요.';
+    if (/Invalid login credentials/i.test(m)) return '이메일 또는 비밀번호가 맞지 않습니다.';
+    if (/Email not confirmed/i.test(m)) return '메일 인증을 먼저 완료해 주세요. 받은편지함(스팸함 포함)을 확인하세요.';
+    if (/User already registered/i.test(m)) return '이미 가입된 이메일입니다. 로그인하거나 비밀번호 찾기를 이용하세요.';
+    if (/Password should be/i.test(m)) return '비밀번호는 8자 이상으로 정해 주세요.';
+    if (/same_password|should be different/i.test(m)) return '이전과 다른 비밀번호를 정해 주세요.';
+    if (/rate limit/i.test(m)) return '요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.';
+    if (/check constraint/i.test(m)) return '입력값을 확인해 주세요. (주소는 https:// 로 시작, 글자 수 제한)';
+    if (/exceeded the maximum allowed size|Payload too large/i.test(m)) return '사진 용량이 너무 큽니다 (최대 5MB).';
+    return m;
+  }
+
+  // ------------------------------------------------------------------ data
+  let snapshotP = null;
+  function snapshot() {
+    if (!snapshotP) {
+      snapshotP = fetch(link('/assets/data/snapshot.json'), { cache: 'no-cache' })
+        .then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+    }
+    return snapshotP;
+  }
+
+  async function load(table) {
+    if (sb) {
+      try {
+        const { data, error } = await sb.from(table).select('*');
+        if (!error && data) return data;
+        console.warn('[lab] ' + table, error);
+      } catch (e) { console.warn('[lab] ' + table, e); }
+    }
+    const s = await snapshot();
+    return s[table] || [];
+  }
+
+  // ------------------------------------------------------------------ auth
+  const Auth = { session: null, account: null, member: null };
+  Auth.approved = () => !!(Auth.account && Auth.account.status === 'approved');
+  Auth.admin = () => Auth.approved() && !!Auth.account.is_admin;
+  Auth.uid = () => (Auth.session ? Auth.session.user.id : null);
+
+  async function refreshAuth() {
+    Auth.session = null; Auth.account = null; Auth.member = null;
+    if (!sb) return Auth;
+    const { data } = await sb.auth.getSession();
+    Auth.session = data.session;
+    if (Auth.session) {
+      const uid = Auth.session.user.id;
+      const acc = await sb.from('accounts').select('*').eq('user_id', uid).maybeSingle();
+      Auth.account = acc.data || null;
+      if (Auth.approved()) {
+        const m = await sb.from('members').select('*').eq('user_id', uid).maybeSingle();
+        Auth.member = m.data || null;
+      }
+    }
+    return Auth;
+  }
+  const authReady = refreshAuth().catch((e) => { console.warn(e); return Auth; });
+
+  if (sb) {
+    sb.auth.onAuthStateChange((event) => {
+      if (event === 'PASSWORD_RECOVERY' && !/\/login\//.test(location.pathname + location.search)) {
+        location.href = link('/login/?mode=reset');
+      }
+    });
+  }
+
+  async function logout() {
+    if (sb) await sb.auth.signOut();
+    location.href = link('/');
+  }
+
+  function renderAuthNav() {
+    const el = $('#auth-nav');
+    if (!el) return;
+    if (!sb) { el.innerHTML = ''; return; }
+    if (!Auth.session) {
+      el.innerHTML = `<a href="${link('/login/')}">로그인</a>`;
+    } else if (!Auth.approved()) {
+      el.innerHTML = `<span class="muted small">승인 대기</span><a href="#" data-logout>로그아웃</a>`;
+    } else {
+      el.innerHTML = `<a href="${link('/my/')}">내 정보</a>` +
+        (Auth.admin() ? `<a href="${link('/admin/')}">관리자</a>` : '') +
+        `<a href="#" data-logout>로그아웃</a>`;
+    }
+    $$('[data-logout]', el).forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); logout(); }));
+  }
+
+  // ------------------------------------------------------------------ images
+  async function resizeImage(file, opts) {
+    const max = (opts && opts.max) || 1600;
+    const square = (opts && opts.square) || 0;
+    let img;
+    try { img = await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch (e) { img = null; }
+    if (!img) {
+      img = await new Promise((res, rej) => {
+        const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('사진을 읽을 수 없습니다.'));
+        i.src = URL.createObjectURL(file);
+      });
+    }
+    let sx = 0, sy = 0, sw = img.width, sh = img.height, dw, dh;
+    if (square) {
+      const s = Math.min(sw, sh);
+      sx = (sw - s) / 2; sy = (sh - s) * 0.4; sw = sh = s;
+      dw = dh = Math.min(square, s);
+    } else {
+      const r = Math.min(1, max / Math.max(sw, sh));
+      dw = Math.round(sw * r); dh = Math.round(sh * r);
+    }
+    const cv = document.createElement('canvas');
+    cv.width = dw; cv.height = dh;
+    const ctx = cv.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, dw, dh);
+    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, dw, dh);
+    return new Promise((res) => cv.toBlob(res, 'image/jpeg', 0.85));
+  }
+
+  async function uploadImage(file, kind, opts) {
+    if (!/^image\//.test(file.type)) throw new Error('사진 파일만 올릴 수 있습니다.');
+    const blob = await resizeImage(file, opts);
+    const path = `${Auth.uid()}/${kind}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.jpg`;
+    const { error } = await sb.storage.from('media').upload(path, blob, { contentType: 'image/jpeg', upsert: false });
+    if (error) throw error;
+    return sb.storage.from('media').getPublicUrl(path).data.publicUrl;
+  }
+
+  // ------------------------------------------------------------------ forms & modal
+  function fieldHTML(f, val) {
+    const id = 'f-' + f.name;
+    const req = f.required ? ' required' : '';
+    const ph = f.placeholder ? ` placeholder="${esc(f.placeholder)}"` : '';
+    const help = f.help ? `<small class="help">${esc(f.help)}</small>` : '';
+    let input;
+    if (f.type === 'textarea') {
+      input = `<textarea id="${id}" name="${f.name}" rows="${f.rows || 4}"${ph}${req}>${esc(val)}</textarea>`;
+    } else if (f.type === 'select') {
+      input = `<select id="${id}" name="${f.name}"${req}>` +
+        (f.empty ? `<option value="">${esc(f.empty)}</option>` : '') +
+        f.options.map((o) => `<option value="${esc(o)}"${o === val ? ' selected' : ''}>${esc(o)}</option>`).join('') +
+        `</select>`;
+    } else if (f.type === 'photo') {
+      input = `<div class="photo-field">
+          <img class="photo-preview${f.square ? ' round' : ''}" src="${esc(imgUrl(val) || PLACEHOLDER)}" alt="">
+          <div>
+            <input type="file" id="${id}" name="${f.name}" accept="image/*">
+            ${val ? `<label class="check"><input type="checkbox" name="${f.name}__remove"> 사진 지우기</label>` : ''}
+          </div>
+        </div>`;
+    } else if (f.type === 'files') {
+      input = `<input type="file" id="${id}" name="${f.name}" accept="image/*" multiple${req}>`;
+    } else if (f.type === 'members') {
+      input = `<div class="check-grid">` + f.options.map((m) =>
+        `<label class="check"><input type="checkbox" name="${f.name}" value="${esc(m.id)}"${(val || []).includes(m.id) ? ' checked' : ''}> ${esc(m.name)}</label>`).join('') + `</div>`;
+    } else {
+      input = `<input type="${f.type || 'text'}" id="${id}" name="${f.name}" value="${esc(val)}"${ph}${req}>`;
+    }
+    return `<div class="field${f.wide ? ' wide' : ''}"><label for="${id}">${esc(f.label)}${f.required ? ' *' : ''}</label>${input}${help}</div>`;
+  }
+
+  function formHTML(fields, values) {
+    return fields.map((f) => (f.section ? `<h4 class="form-section">${esc(f.section)}</h4>${f.note ? `<p class="help">${esc(f.note)}</p>` : ''}`
+      : fieldHTML(f, values ? values[f.name] : ''))).join('');
+  }
+
+  function readForm(form, fields) {
+    const out = {};
+    fields.forEach((f) => {
+      if (f.section) return;
+      if (f.type === 'photo' || f.type === 'files') {
+        const inp = form.elements[f.name];
+        out[f.name] = inp && inp.files ? Array.from(inp.files) : [];
+        const rm = form.elements[f.name + '__remove'];
+        out[f.name + '__remove'] = !!(rm && rm.checked);
+      } else if (f.type === 'members') {
+        out[f.name] = $$(`input[name="${f.name}"]:checked`, form).map((i) => i.value);
+      } else {
+        out[f.name] = (form.elements[f.name].value || '').trim();
+      }
+    });
+    return out;
+  }
+
+  function bindPhotoPreview(root) {
+    $$('.photo-field input[type=file]', root).forEach((inp) => {
+      inp.addEventListener('change', () => {
+        const img = inp.closest('.photo-field').querySelector('.photo-preview');
+        if (inp.files[0]) img.src = URL.createObjectURL(inp.files[0]);
+      });
+    });
+  }
+
+  function openModal(title, bodyHTML, onSubmit, opts) {
+    const wrap = document.createElement('div');
+    wrap.className = 'modal-wrap';
+    wrap.innerHTML = `<div class="modal" role="dialog" aria-modal="true">
+        <div class="modal-head"><h3>${esc(title)}</h3><button type="button" class="icon-btn" data-close aria-label="닫기">✕</button></div>
+        <form class="modal-body form-grid" novalidate>${bodyHTML}
+          <div class="form-error" hidden></div>
+          <div class="form-actions wide">
+            ${opts && opts.danger ? `<button type="button" class="btn btn-danger" data-danger>${esc(opts.danger.label)}</button>` : ''}
+            <span class="spacer"></span>
+            <button type="button" class="btn btn-ghost" data-close>취소</button>
+            <button type="submit" class="btn btn-primary">${esc((opts && opts.submit) || '저장')}</button>
+          </div>
+        </form></div>`;
+    document.body.appendChild(wrap);
+    document.body.classList.add('modal-open');
+    const form = $('form', wrap);
+    const close = () => { wrap.remove(); document.body.classList.remove('modal-open'); };
+    $$('[data-close]', wrap).forEach((b) => b.addEventListener('click', close));
+    wrap.addEventListener('click', (e) => { if (e.target === wrap) close(); });
+    bindPhotoPreview(wrap);
+    const errBox = $('.form-error', wrap);
+    const run = async (fn, btn) => {
+      errBox.hidden = true;
+      const old = btn.textContent; btn.disabled = true; btn.textContent = '처리 중…';
+      try { await fn(form); close(); } catch (e) {
+        errBox.textContent = errMsg(e); errBox.hidden = false;
+      } finally { btn.disabled = false; btn.textContent = old; }
+    };
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!form.reportValidity()) return;
+      run(onSubmit, $('button[type=submit]', form));
+    });
+    if (opts && opts.danger) {
+      $('[data-danger]', wrap).addEventListener('click', (e) => {
+        if (!confirm(opts.danger.confirm || '정말 삭제할까요?')) return;
+        run(opts.danger.action, e.currentTarget);
+      });
+    }
+    if (opts && opts.onOpen) opts.onOpen(form);
+    const first = $('input:not([type=file]):not([type=checkbox]), textarea, select', form);
+    if (first) first.focus();
+    return form;
+  }
+
+  // ------------------------------------------------------------------ member form
+  const memberFields = (admin) => [
+    { name: 'name', label: '이름', required: true },
+    { name: 'name_en', label: '영문 이름', placeholder: 'Gildong Hong' },
+    { name: 'position', label: '직위', type: 'select', options: ALL_POSITIONS, required: true },
+    { name: 'email', label: '연구용 이메일', type: 'email' },
+    { name: 'research', label: '연구 분야', placeholder: '보행 분석, 낙상 예방', wide: true },
+    { name: 'bio', label: '자기소개', type: 'textarea', wide: true, help: '2~3문장을 권장합니다.' },
+    { name: 'photo_url', label: '프로필 사진', type: 'photo', square: true, wide: true, help: '정사각형으로 자동으로 잘리고 크기가 줄어듭니다.' },
+    { section: '논문 자동 수집' , note: '등록해 두면 매주 논문이 자동으로 추가됩니다.' },
+    { name: 'orcid', label: 'ORCID', placeholder: '0000-0002-1825-0097', help: 'orcid.org 에서 무료로 만들 수 있습니다.' },
+    { name: 'semantic_scholar', label: 'Semantic Scholar 저자 ID (선택)', placeholder: '숫자 또는 저자 페이지 주소' },
+    { name: 'scholar_url', label: 'Google Scholar 주소 (선택)', placeholder: 'https://scholar.google.com/…' },
+    { name: 'homepage', label: '개인 홈페이지 (선택)', placeholder: 'https://' },
+    { section: '졸업생 정보', note: '직위를 "졸업생"으로 바꿀 때 함께 적어 주세요.' },
+    { name: 'degree', label: '졸업 학위', type: 'select', options: DEGREES.map((d) => d[0]), empty: '선택 안 함' },
+    { name: 'grad_year', label: '졸업 연도', placeholder: '2026' },
+    { name: 'thesis', label: '학위논문 제목', wide: true },
+    { name: 'current_position', label: '현재 소속', placeholder: 'OO대학교 박사과정 / OO기업 연구원', wide: true },
+  ].concat(admin ? [
+    { section: '관리자 전용' },
+    { name: 'sort_order', label: '정렬 순서 (작을수록 앞)', type: 'number' },
+    { name: 'pub_from', label: '논문 표시 시작 연도', type: 'number', placeholder: '예: 2020' },
+    { name: 'pub_until', label: '논문 표시 끝 연도', type: 'number', placeholder: '예: 2026' },
+  ] : []);
+
+  function cleanMember(v) {
+    const out = {};
+    ['name', 'name_en', 'position', 'email', 'research', 'bio', 'degree', 'grad_year', 'thesis', 'current_position'].forEach((k) => {
+      if (k in v) out[k] = v[k];
+    });
+    if (v.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.email)) throw new Error('이메일 형식이 올바르지 않습니다.');
+    if (v.grad_year && !/^(19|20)\d{2}$/.test(v.grad_year)) throw new Error('졸업 연도는 2026처럼 숫자 4자리로 적어 주세요.');
+    let orcid = (v.orcid || '').replace(/^https?:\/\/orcid\.org\//i, '').trim();
+    if (orcid && !/^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$/.test(orcid)) throw new Error('ORCID는 0000-0000-0000-0000 형식입니다.');
+    out.orcid = orcid;
+    let s2 = (v.semantic_scholar || '').trim().replace(/\/+$/, '');
+    if (s2) { const m = s2.match(/(\d+)$/); if (!m) throw new Error('Semantic Scholar 저자 ID는 숫자입니다.'); s2 = m[1]; }
+    out.semantic_scholar = s2;
+    for (const k of ['scholar_url', 'homepage']) {
+      if (v[k] && !safeUrl(v[k])) throw new Error('주소는 http:// 또는 https:// 로 시작해야 합니다.');
+      out[k] = v[k] || '';
+    }
+    if ('sort_order' in v) out.sort_order = v.sort_order === '' ? 100 : parseInt(v.sort_order, 10);
+    if ('pub_from' in v) out.pub_from = v.pub_from ? parseInt(v.pub_from, 10) : null;
+    if ('pub_until' in v) out.pub_until = v.pub_until ? parseInt(v.pub_until, 10) : null;
+    return out;
+  }
+
+  async function saveMember(form, existing, admin) {
+    const fields = memberFields(admin);
+    const v = readForm(form, fields);
+    const row = cleanMember(v);
+    if (v.photo_url__remove) row.photo_url = '';
+    if (v.photo_url.length) row.photo_url = await uploadImage(v.photo_url[0], 'profile', { square: 600 });
+    let res;
+    if (existing && existing.id) res = await sb.from('members').update(row).eq('id', existing.id).select().maybeSingle();
+    else res = await sb.from('members').insert(row).select().maybeSingle();
+    if (res.error) throw res.error;
+    if (!res.data) throw new Error('저장되지 않았습니다. 권한을 확인해 주세요.');
+    return res.data;
+  }
+
+  function editMemberModal(member, admin, after) {
+    openModal(member && member.id ? `${member.name} 정보 수정` : '구성원 추가', formHTML(memberFields(admin), member || { position: '석사과정' }),
+      async (form) => { await saveMember(form, member, admin); toast('저장했습니다.', 'ok'); if (after) after(); },
+      admin && member && member.id ? {
+        danger: { label: '구성원 삭제', confirm: `${member.name} 님을 홈페이지에서 완전히 삭제할까요? (계정은 남습니다)`,
+          action: async () => { const r = await sb.from('members').delete().eq('id', member.id); if (r.error) throw r.error; toast('삭제했습니다.'); if (after) after(); } },
+      } : null);
+  }
+
+  // ------------------------------------------------------------------ pieces
+  function memberCard(m) {
+    const links = [];
+    if (m.email) links.push(`<a href="mailto:${esc(m.email)}">${esc(m.email)}</a>`);
+    if (m.orcid) links.push(`<a href="https://orcid.org/${esc(m.orcid)}" target="_blank" rel="noopener">ORCID</a>`);
+    if (safeUrl(m.scholar_url)) links.push(`<a href="${esc(safeUrl(m.scholar_url))}" target="_blank" rel="noopener">Google Scholar</a>`);
+    if (safeUrl(m.homepage)) links.push(`<a href="${esc(safeUrl(m.homepage))}" target="_blank" rel="noopener">홈페이지</a>`);
+    links.push(`<a href="${link('/publications/')}?member=${esc(m.slug)}">논문</a>`);
+    const editable = Auth.admin() || (Auth.approved() && m.user_id === Auth.uid());
+    return `<article class="card member${m.visible === false ? ' is-hidden' : ''}" id="${esc(m.slug)}">
+      <div class="member-photo"><img src="${esc(imgUrl(m.photo_url) || PLACEHOLDER)}" alt="${esc(m.name)}" loading="lazy"></div>
+      <div class="member-body">
+        <h3>${esc(m.name)}${m.name_en ? ` <span class="name-en">${esc(m.name_en)}</span>` : ''}</h3>
+        ${m.research ? `<p class="member-research">${esc(m.research)}</p>` : ''}
+        ${m.bio ? `<p class="member-bio">${nl2br(m.bio)}</p>` : ''}
+        <div class="member-links">${links.join('')}</div>
+        ${editable ? `<button class="link-btn" data-edit-member="${esc(m.id)}">수정</button>` : ''}
+      </div>
+    </article>`;
+  }
+
+  function alumniCard(m) {
+    const editable = Auth.admin() || (Auth.approved() && m.user_id === Auth.uid());
+    return `<article class="alumni-card" id="${esc(m.slug)}">
+      <img class="alumni-photo" src="${esc(imgUrl(m.photo_url) || PLACEHOLDER)}" alt="" loading="lazy">
+      <div class="alumni-body">
+        <div class="alumni-name"><strong>${esc(m.name)}</strong>${m.name_en ? ` <span class="name-en">${esc(m.name_en)}</span>` : ''}${m.grad_year ? ` <span class="alumni-year">${esc(m.grad_year)}</span>` : ''}</div>
+        ${m.thesis ? `<div class="alumni-thesis">${esc(m.thesis)}</div>` : ''}
+        ${m.current_position ? `<div class="alumni-now">현재: ${esc(m.current_position)}</div>` : ''}
+        <div class="member-links">
+          ${safeUrl(m.homepage) ? `<a href="${esc(safeUrl(m.homepage))}" target="_blank" rel="noopener">홈페이지</a>` : ''}
+          <a href="${link('/publications/')}?member=${esc(m.slug)}">논문</a>
+          ${editable ? `<button class="link-btn" data-edit-member="${esc(m.id)}">수정</button>` : ''}
+        </div>
+      </div>
+    </article>`;
+  }
+
+  function pubItem(p, memberMap) {
+    const slugs = (p.member_ids || []).map((id) => memberMap[id] && memberMap[id].slug).filter(Boolean);
+    const u = safeUrl(p.url) || (p.doi ? 'https://doi.org/' + p.doi : '');
+    const canEdit = Auth.admin() || (Auth.approved() && p.created_by && p.created_by === Auth.uid());
+    return `<li class="pub${p.hidden ? ' is-hidden' : ''}" data-members="${esc(slugs.join(' '))}">
+      <div class="pub-title">${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(p.title)}</a>` : esc(p.title)}</div>
+      ${p.authors ? `<div class="pub-authors">${esc(p.authors)}</div>` : ''}
+      <div class="pub-venue">${p.venue ? `<em>${esc(p.venue)}</em>, ` : ''}${esc(p.year || '연도 미상')}${p.doi ? ` · <a href="https://doi.org/${esc(p.doi)}" target="_blank" rel="noopener">DOI</a>` : ''}
+        ${canEdit ? ` · <button class="link-btn" data-edit-pub="${esc(p.id)}">수정</button>` : ''}
+        ${p.hidden ? ' · <span class="badge">숨김</span>' : ''}</div>
+    </li>`;
+  }
+
+  function sortPubs(pubs) {
+    return pubs.slice().sort((a, b) => (b.year || 0) - (a.year || 0) || byKo(a.title, b.title));
+  }
+
+  function emptyBox(msg) { return `<p class="empty">${esc(msg)}</p>`; }
+
+  function notConfiguredNote() {
+    return sb ? '' : `<p class="notice">아직 Supabase가 연결되지 않아 백업 데이터로 표시 중입니다. 관리자는 README의 설치 순서를 확인하세요.</p>`;
+  }
+
+  function showTempPassword(email, temp) {
+    const wrap = document.createElement('div');
+    wrap.className = 'modal-wrap';
+    wrap.innerHTML = `<div class="modal modal-sm" role="dialog" aria-modal="true">
+      <div class="modal-head"><h3>임시 비밀번호</h3><button type="button" class="icon-btn" data-close aria-label="닫기">✕</button></div>
+      <div class="modal-body">
+        <p><strong>${esc(email)}</strong> 의 임시 비밀번호입니다. <strong>이 창을 닫으면 다시 볼 수 없습니다.</strong></p>
+        <div class="temp-pw"><code id="temp-pw">${esc(temp)}</code><button class="btn btn-sm btn-ghost" data-copy>복사</button></div>
+        <p class="help">본인에게 전달해 주세요. 임시 비밀번호로 로그인하면 바로 새 비밀번호를 정하도록 안내되며, 새 비밀번호는 관리자도 볼 수 없습니다.</p>
+        <div class="form-actions"><span class="spacer"></span><button class="btn btn-primary" data-close>확인</button></div>
+      </div></div>`;
+    document.body.appendChild(wrap);
+    $$('[data-close]', wrap).forEach((x) => x.addEventListener('click', () => wrap.remove()));
+    $('[data-copy]', wrap).addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(temp); toast('복사했습니다.', 'ok'); } catch (e) { toast('직접 선택해서 복사해 주세요.', 'err'); }
+    });
+  }
+
+  async function changePassword(pw, pw2) {
+    if (pw.length < 8) throw new Error('비밀번호는 8자 이상이어야 합니다.');
+    if (pw !== pw2) throw new Error('비밀번호가 서로 다릅니다.');
+    const { error } = await sb.auth.updateUser({ password: pw });
+    if (error) throw error;
+    await sb.rpc('clear_password_flag');
+    if (Auth.account) Auth.account.must_change_password = false;
+  }
+
+  function renderPasswordBanner() {
+    if (!Auth.account || !Auth.account.must_change_password || document.body.dataset.page === 'my') return;
+    const main = $('main');
+    if (main) main.insertAdjacentHTML('afterbegin', `<p class="notice">임시 비밀번호로 로그인했습니다. <a href="${link('/my/')}#pw-form">새 비밀번호를 정해 주세요 →</a></p>`);
+  }
+
+  // ------------------------------------------------------------------ pages
+  const pages = {};
+
+  // 홈 -------------------------------------------------------------
+  pages.home = async function () {
+    const [pubs, members, gallery] = await Promise.all([load('publications'), load('members'), load('gallery')]);
+    const mm = Object.fromEntries(members.map((m) => [m.id, m]));
+    const pubBox = $('#home-pubs');
+    const recent = sortPubs(pubs.filter((p) => !p.hidden)).slice(0, 5);
+    pubBox.innerHTML = recent.length ? `<ol class="pub-list">${recent.map((p) => pubItem(p, mm)).join('')}</ol>`
+      : emptyBox('아직 등록된 논문이 없습니다.');
+    const galBox = $('#home-gallery');
+    const g = gallery.slice().sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 3);
+    if (g.length) {
+      galBox.innerHTML = g.map((x) => `<a class="card photo-card" href="${link('/gallery/')}#g-${esc(x.id)}">
+          ${x.images && imgUrl(x.images[0]) ? `<img src="${esc(imgUrl(x.images[0]))}" alt="${esc(x.title)}" loading="lazy">` : ''}
+          <div class="photo-meta"><strong>${esc(x.title)}</strong><span>${esc(x.date)}</span></div></a>`).join('');
+      $('#home-gallery-section').hidden = false;
+    }
+  };
+
+  // 구성원 -----------------------------------------------------------
+  pages.members = async function () {
+    const root = $('#app');
+    const members = (await load('members')).filter((m) => m.visible !== false || Auth.admin());
+    const sortCur = (a, b) => (a.sort_order || 100) - (b.sort_order || 100) || byKo(a.name, b.name);
+    let html = notConfiguredNote();
+    html += `<div class="page-head"><h1>구성원</h1><div class="page-actions">` +
+      (Auth.approved() ? `<a class="btn btn-primary" href="${link('/my/')}">내 정보 수정</a>` : (sb ? `<a class="btn btn-ghost" href="${link('/login/')}">구성원 로그인</a>` : '')) +
+      (Auth.admin() ? `<button class="btn btn-ghost" data-add-member>구성원 추가</button>` : '') +
+      `</div></div>`;
+    POSITIONS.forEach((pos) => {
+      const g = members.filter((m) => m.position === pos).sort(sortCur);
+      if (g.length) html += `<section class="section"><h2 class="section-title">${esc(pos)}</h2><div class="grid grid-members">${g.map(memberCard).join('')}</div></section>`;
+    });
+    const others = members.filter((m) => !ALL_POSITIONS.includes(m.position)).sort(sortCur);
+    if (others.length) html += `<section class="section"><h2 class="section-title">기타</h2><div class="grid grid-members">${others.map(memberCard).join('')}</div></section>`;
+    const alumni = members.filter((m) => m.position === '졸업생');
+    if (alumni.length) {
+      html += `<section class="section alumni"><h2 class="section-title">졸업생 <span class="muted">Alumni</span></h2>`;
+      const byYear = (a, b) => String(b.grad_year || '').localeCompare(String(a.grad_year || '')) || byKo(a.name, b.name);
+      DEGREES.forEach(([d, en]) => {
+        const g = alumni.filter((m) => m.degree === d).sort(byYear);
+        if (g.length) html += `<h3 class="alumni-degree">${esc(d)} <span class="muted">${esc(en)}</span></h3><div class="alumni-grid">${g.map(alumniCard).join('')}</div>`;
+      });
+      const etc = alumni.filter((m) => !DEGREES.some(([d]) => d === m.degree)).sort(byYear);
+      if (etc.length) html += `<h3 class="alumni-degree">기타</h3><div class="alumni-grid">${etc.map(alumniCard).join('')}</div>`;
+      html += `</section>`;
+    }
+    if (!members.length) html += emptyBox('아직 등록된 구성원이 없습니다.');
+    root.innerHTML = html;
+    const reload = () => pages.members();
+    $$('[data-edit-member]', root).forEach((b) => b.addEventListener('click', () => {
+      const m = members.find((x) => x.id === b.dataset.editMember);
+      editMemberModal(m, Auth.admin(), reload);
+    }));
+    const add = $('[data-add-member]', root);
+    if (add) add.addEventListener('click', () => editMemberModal(null, true, reload));
+  };
+
+  // 논문 -------------------------------------------------------------
+  async function crossref(doi) {
+    doi = doi.trim().replace(/^https?:\/\/(dx\.)?doi\.org\//i, '').replace(/^doi:\s*/i, '');
+    const r = await fetch('https://api.crossref.org/works/' + encodeURIComponent(doi));
+    if (!r.ok) throw new Error('DOI 정보를 찾지 못했습니다. DOI를 확인하거나 직접 입력해 주세요.');
+    const m = (await r.json()).message || {};
+    const authors = (m.author || []).map((a) => [a.given, a.family].filter(Boolean).join(' ') || a.name).filter(Boolean);
+    const dp = (m.issued && m.issued['date-parts'] && m.issued['date-parts'][0]) || (m.published && m.published['date-parts'] && m.published['date-parts'][0]) || [];
+    return {
+      doi: (m.DOI || doi).toLowerCase(),
+      title: ((m.title || [])[0] || '').replace(/<[^>]+>/g, ''),
+      authors: authors.length > 10 ? authors.slice(0, 10).join(', ') + ', et al.' : authors.join(', '),
+      venue: (m['container-title'] || [])[0] || (m.event && m.event.name) || '',
+      year: dp[0] || '',
+      url: m.URL || ('https://doi.org/' + doi),
+    };
+  }
+
+  function pubModal(pub, members, after) {
+    const current = members.filter((m) => m.visible !== false).sort((a, b) => byKo(a.name, b.name));
+    const fields = [
+      { name: 'doi', label: 'DOI', placeholder: '10.xxxx/xxxxx 또는 https://doi.org/…', wide: true, help: 'DOI를 넣고 "불러오기"를 누르면 나머지가 자동으로 채워집니다. DOI가 없는 학회 발표는 아래를 직접 적으세요.' },
+      { name: 'title', label: '제목', required: true, wide: true },
+      { name: 'authors', label: '저자', placeholder: '홍길동, 김철수', wide: true },
+      { name: 'venue', label: '학술지 / 학회' },
+      { name: 'year', label: '연도', type: 'number', required: true },
+      { name: 'url', label: '링크 (선택)', placeholder: 'https://', wide: true },
+      { name: 'member_ids', label: '연구실 저자', type: 'members', options: current, wide: true },
+    ];
+    const vals = pub || { member_ids: Auth.member ? [Auth.member.id] : [] };
+    const danger = pub ? {
+      label: '삭제', confirm: '이 논문을 삭제할까요?',
+      action: async () => { const r = await sb.from('publications').delete().eq('id', pub.id); if (r.error) throw r.error; toast('삭제했습니다.'); after(); },
+    } : null;
+    openModal(pub ? '논문 수정' : '논문 등록', formHTML(fields, vals), async (form) => {
+      const v = readForm(form, fields);
+      if (v.url && !safeUrl(v.url)) throw new Error('링크는 http:// 또는 https:// 로 시작해야 합니다.');
+      const row = { doi: v.doi, title: v.title, authors: v.authors, venue: v.venue, year: v.year ? parseInt(v.year, 10) : null, url: v.url, member_ids: v.member_ids };
+      if (Auth.admin()) row.hidden = !!(form.elements.hidden && form.elements.hidden.checked);
+      const res = pub ? await sb.from('publications').update(row).eq('id', pub.id).select().maybeSingle()
+        : await sb.from('publications').insert(row).select().maybeSingle();
+      if (res.error) throw res.error;
+      if (!res.data) throw new Error('저장되지 않았습니다. 권한을 확인해 주세요.');
+      toast('저장했습니다.', 'ok'); after();
+    }, {
+      danger,
+      onOpen(form) {
+        const doiField = form.elements.doi.closest('.field');
+        const btn = document.createElement('button');
+        btn.type = 'button'; btn.className = 'btn btn-ghost btn-sm'; btn.textContent = '불러오기';
+        doiField.querySelector('label').appendChild(btn);
+        btn.addEventListener('click', async () => {
+          if (!form.elements.doi.value.trim()) return;
+          btn.disabled = true; btn.textContent = '불러오는 중…';
+          try {
+            const d = await crossref(form.elements.doi.value);
+            ['doi', 'title', 'authors', 'venue', 'year', 'url'].forEach((k) => { if (d[k]) form.elements[k].value = d[k]; });
+            toast('논문 정보를 불러왔습니다.', 'ok');
+          } catch (e) { toast(errMsg(e), 'err'); } finally { btn.disabled = false; btn.textContent = '불러오기'; }
+        });
+        if (Auth.admin()) {
+          const f = document.createElement('div');
+          f.className = 'field wide';
+          f.innerHTML = `<label class="check"><input type="checkbox" name="hidden"${pub && pub.hidden ? ' checked' : ''}> 숨기기 (자동 수집된 동명이인 논문 등)</label>`;
+          form.querySelector('.form-error').before(f);
+        }
+      },
+    });
+  }
+
+  pages.publications = async function () {
+    const root = $('#app');
+    const [pubsAll, members] = await Promise.all([load('publications'), load('members')]);
+    const mm = Object.fromEntries(members.map((m) => [m.id, m]));
+    const pubs = sortPubs(pubsAll.filter((p) => !p.hidden || Auth.admin()));
+    const chipsFor = members.filter((m) => m.visible !== false && m.position !== '졸업생').sort((a, b) => byKo(a.name, b.name));
+    let html = notConfiguredNote() + `<div class="page-head"><h1>논문</h1><div class="page-actions">` +
+      (Auth.approved() ? `<button class="btn btn-primary" data-add-pub>논문 등록</button>` : '') + `</div></div>
+      <p class="hint">구성원의 ORCID·Semantic Scholar로 매주 자동 수집되며, 빠진 논문은 구성원이 직접 등록할 수 있습니다.</p>
+      <div class="filter-bar" id="filter-bar"><button class="chip active" data-filter="">전체</button>` +
+      chipsFor.map((m) => `<button class="chip" data-filter="${esc(m.slug)}">${esc(m.name)}</button>`).join('') +
+      `<button class="chip" data-filter="__alumni">졸업생</button></div>`;
+    if (!pubs.length) html += emptyBox('아직 등록된 논문이 없습니다.');
+    const years = [];
+    pubs.forEach((p) => { const y = p.year || '연도 미상'; if (!years.includes(y)) years.push(y); });
+    years.forEach((y) => {
+      const items = pubs.filter((p) => (p.year || '연도 미상') === y);
+      html += `<section class="pub-year"><h2 class="year-title">${esc(y)}</h2><ol class="pub-list">${items.map((p) => pubItem(p, mm)).join('')}</ol></section>`;
+    });
+    root.innerHTML = html;
+    const alumniSlugs = members.filter((m) => m.position === '졸업생').map((m) => m.slug);
+    const chips = $$('#filter-bar .chip', root);
+    const apply = (id) => {
+      chips.forEach((c) => c.classList.toggle('active', c.dataset.filter === id));
+      $$('.pub', root).forEach((li) => {
+        const ms = (li.dataset.members || '').split(' ');
+        const show = !id || (id === '__alumni' ? ms.some((s) => alumniSlugs.includes(s)) : ms.includes(id));
+        li.style.display = show ? '' : 'none';
+      });
+      $$('.pub-year', root).forEach((sec) => { sec.style.display = $$('.pub', sec).some((li) => li.style.display !== 'none') ? '' : 'none'; });
+    };
+    chips.forEach((c) => c.addEventListener('click', () => {
+      const u = new URL(location.href);
+      if (c.dataset.filter) u.searchParams.set('member', c.dataset.filter); else u.searchParams.delete('member');
+      history.replaceState(null, '', u); apply(c.dataset.filter);
+    }));
+    apply(new URLSearchParams(location.search).get('member') || '');
+    const reload = () => pages.publications();
+    const add = $('[data-add-pub]', root);
+    if (add) add.addEventListener('click', () => pubModal(null, members, reload));
+    $$('[data-edit-pub]', root).forEach((b) => b.addEventListener('click', () => pubModal(pubs.find((p) => p.id === b.dataset.editPub), members, reload)));
+  };
+
+  // 갤러리 -----------------------------------------------------------
+  pages.gallery = async function () {
+    const root = $('#app');
+    const items = (await load('gallery')).sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.created_at).localeCompare(String(a.created_at)));
+    let html = notConfiguredNote() + `<div class="page-head"><h1>갤러리</h1><div class="page-actions">` +
+      (Auth.approved() ? `<button class="btn btn-primary" data-add-gallery>사진 올리기</button>` : '') + `</div></div>`;
+    if (!items.length) html += emptyBox('아직 사진이 없습니다.');
+    items.forEach((g) => {
+      const mine = Auth.admin() || (Auth.approved() && g.created_by === Auth.uid());
+      html += `<section class="gallery-item" id="g-${esc(g.id)}">
+        <div class="gallery-head"><h2>${esc(g.title)}</h2><span class="muted">${esc(g.date)}</span>
+          ${mine ? `<button class="link-btn" data-del-gallery="${esc(g.id)}">삭제</button>` : ''}</div>
+        ${g.description ? `<p>${nl2br(g.description)}</p>` : ''}
+        <div class="gallery-grid">${(g.images || []).map(imgUrl).filter(Boolean).map((src) => `<a href="${esc(src)}" target="_blank" rel="noopener"><img src="${esc(src)}" alt="${esc(g.title)}" loading="lazy"></a>`).join('')}</div>
+      </section>`;
+    });
+    root.innerHTML = html;
+    if (location.hash) { const t = document.getElementById(location.hash.slice(1)); if (t) t.scrollIntoView(); }
+    const reload = () => pages.gallery();
+    const add = $('[data-add-gallery]', root);
+    if (add) add.addEventListener('click', () => {
+      const fields = [
+        { name: 'title', label: '제목', required: true, wide: true, placeholder: '2026 추계학술대회' },
+        { name: 'date', label: '날짜', type: 'date', required: true },
+        { name: 'photos', label: '사진 (여러 장 가능)', type: 'files', required: true },
+        { name: 'description', label: '설명 (선택)', type: 'textarea', wide: true, rows: 3 },
+      ];
+      openModal('사진 올리기', formHTML(fields, { date: new Date().toISOString().slice(0, 10) }), async (form) => {
+        const v = readForm(form, fields);
+        if (!v.photos.length) throw new Error('사진을 한 장 이상 골라 주세요.');
+        const btn = $('button[type=submit]', form);
+        const urls = [];
+        for (let i = 0; i < v.photos.length; i++) {
+          btn.textContent = `업로드 중 ${i + 1}/${v.photos.length}`;
+          urls.push(await uploadImage(v.photos[i], 'gallery', { max: 1600 }));
+        }
+        const r = await sb.from('gallery').insert({ title: v.title, date: v.date, description: v.description, images: urls });
+        if (r.error) throw r.error;
+        toast('게시했습니다.', 'ok'); reload();
+      }, { submit: '게시' });
+    });
+    $$('[data-del-gallery]', root).forEach((b) => b.addEventListener('click', async () => {
+      if (!confirm('이 게시물을 삭제할까요?')) return;
+      const r = await sb.from('gallery').delete().eq('id', b.dataset.delGallery);
+      if (r.error) toast(errMsg(r.error), 'err'); else { toast('삭제했습니다.'); reload(); }
+    }));
+  };
+
+  // 장비 -------------------------------------------------------------
+  function equipModal(e, after) {
+    const fields = [
+      { name: 'name', label: '장비명', required: true, wide: true },
+      { name: 'category', label: '분류', type: 'select', options: CATEGORIES, required: true },
+      { name: 'status', label: '상태', type: 'select', options: STATUSES, required: true },
+      { name: 'model', label: '모델명' },
+      { name: 'maker', label: '제조사' },
+      { name: 'quantity', label: '수량', placeholder: '카메라 12대' },
+      { name: 'year', label: '도입 연도' },
+      { name: 'description', label: '주요 용도·설명', type: 'textarea', wide: true, rows: 3 },
+      { name: 'link', label: '제품 사양 링크', placeholder: 'https://', wide: true },
+      { name: 'photo_url', label: '사진', type: 'photo', wide: true },
+    ];
+    const danger = e && Auth.admin() ? {
+      label: '장비 삭제', confirm: `${e.name} 을(를) 삭제할까요?`,
+      action: async () => { const r = await sb.from('equipment').delete().eq('id', e.id); if (r.error) throw r.error; toast('삭제했습니다.'); after(); },
+    } : null;
+    openModal(e ? '장비 수정' : '장비 등록', formHTML(fields, e || { category: '기타', status: '사용 가능' }), async (form) => {
+      const v = readForm(form, fields);
+      if (v.link && !safeUrl(v.link)) throw new Error('링크는 http:// 또는 https:// 로 시작해야 합니다.');
+      const row = {};
+      ['name', 'category', 'status', 'model', 'maker', 'quantity', 'year', 'description', 'link'].forEach((k) => { row[k] = v[k]; });
+      if (v.photo_url__remove) row.photo_url = '';
+      if (v.photo_url.length) row.photo_url = await uploadImage(v.photo_url[0], 'equipment', { max: 1200 });
+      const res = e ? await sb.from('equipment').update(row).eq('id', e.id).select().maybeSingle()
+        : await sb.from('equipment').insert(row).select().maybeSingle();
+      if (res.error) throw res.error;
+      if (!res.data) throw new Error('저장되지 않았습니다. 권한을 확인해 주세요.');
+      toast('저장했습니다.', 'ok'); after();
+    }, { danger });
+  }
+
+  pages.equipment = async function () {
+    const root = $('#app');
+    const items = (await load('equipment')).sort((a, b) => byKo(a.name, b.name));
+    let html = notConfiguredNote() + `<div class="page-head"><h1>보유 장비</h1><div class="page-actions">` +
+      (Auth.approved() ? `<button class="btn btn-primary" data-add-equip>장비 등록</button>` : '') + `</div></div>`;
+    if (!items.length) html += emptyBox('아직 등록된 장비가 없습니다.');
+    const cats = CATEGORIES.filter((c) => items.some((e) => e.category === c));
+    items.forEach((e) => { if (!CATEGORIES.includes(e.category) && !cats.includes(e.category)) cats.push(e.category); });
+    cats.forEach((c) => {
+      html += `<section class="section"><h2 class="section-title">${esc(c || '기타')}</h2><div class="grid grid-equip">`;
+      items.filter((e) => e.category === c).forEach((e) => {
+        const spec = [['모델', e.model], ['제조사', e.maker], ['수량', e.quantity], ['도입', e.year]].filter((x) => x[1]);
+        html += `<article class="card equip">
+          ${imgUrl(e.photo_url) ? `<div class="equip-photo"><img src="${esc(imgUrl(e.photo_url))}" alt="${esc(e.name)}" loading="lazy"></div>` : ''}
+          <div class="equip-body">
+            <div class="equip-top"><h3>${esc(e.name)}</h3><span class="status ${STATUS_CLASS[e.status] || 'off'}">${esc(e.status)}</span></div>
+            ${spec.length ? `<dl class="equip-spec">${spec.map((s) => `<dt>${s[0]}</dt><dd>${esc(s[1])}</dd>`).join('')}</dl>` : ''}
+            ${e.description ? `<p class="equip-desc">${nl2br(e.description)}</p>` : ''}
+            <div class="equip-foot">
+              ${safeUrl(e.link) ? `<a href="${esc(safeUrl(e.link))}" target="_blank" rel="noopener">사양 보기</a>` : ''}
+              ${Auth.approved() ? `<button class="link-btn" data-edit-equip="${esc(e.id)}">수정</button>` : ''}
+              <span class="muted equip-id">${e.updated_at ? '업데이트 ' + esc(String(e.updated_at).slice(0, 10)) : ''}</span>
+            </div>
+          </div></article>`;
+      });
+      html += `</div></section>`;
+    });
+    root.innerHTML = html;
+    const reload = () => pages.equipment();
+    const add = $('[data-add-equip]', root);
+    if (add) add.addEventListener('click', () => equipModal(null, reload));
+    $$('[data-edit-equip]', root).forEach((b) => b.addEventListener('click', () => equipModal(items.find((e) => e.id === b.dataset.editEquip), reload)));
+  };
+
+  // 로그인 / 가입 -------------------------------------------------------
+  pages.login = async function () {
+    const root = $('#app');
+    if (!sb) { root.innerHTML = notConfiguredNote(); return; }
+    const mode = new URLSearchParams(location.search).get('mode');
+    if (mode === 'reset') {
+      root.innerHTML = `<div class="auth-box card"><h1>새 비밀번호 설정</h1>
+        <form id="reset-form" class="form-grid single">
+          ${fieldHTML({ name: 'password', label: '새 비밀번호 (8자 이상)', type: 'password', required: true })}
+          ${fieldHTML({ name: 'password2', label: '새 비밀번호 확인', type: 'password', required: true })}
+          <div class="form-error" hidden></div>
+          <button class="btn btn-primary wide" type="submit">변경</button></form></div>`;
+      const f = $('#reset-form');
+      f.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const err = $('.form-error', f);
+        try { await changePassword(f.password.value, f.password2.value); } catch (x) { err.textContent = errMsg(x); err.hidden = false; return; }
+        toast('비밀번호를 바꿨습니다.', 'ok');
+        setTimeout(() => { location.href = link('/my/'); }, 800);
+      });
+      return;
+    }
+    if (Auth.session) {
+      if (Auth.approved()) { location.href = link('/my/'); return; }
+      root.innerHTML = `<div class="auth-box card"><h1>승인 대기 중</h1>
+        <p>${esc(Auth.session.user.email)} 계정은 관리자 승인을 기다리고 있습니다. 승인되면 다시 로그인해 주세요.</p>
+        <button class="btn btn-ghost" data-logout-btn>로그아웃</button></div>`;
+      $('[data-logout-btn]').addEventListener('click', logout);
+      return;
+    }
+    root.innerHTML = `<div class="auth-box card">
+      <div class="tabs"><button class="tab active" data-tab="login">로그인</button><button class="tab" data-tab="signup">회원가입</button><button class="tab" data-tab="forgot">비밀번호 찾기</button></div>
+      <form data-pane="login" class="form-grid single">
+        ${fieldHTML({ name: 'email', label: '이메일', type: 'email', required: true })}
+        ${fieldHTML({ name: 'password', label: '비밀번호', type: 'password', required: true })}
+        <div class="form-error" hidden></div>
+        <button class="btn btn-primary wide" type="submit">로그인</button>
+      </form>
+      <form data-pane="signup" class="form-grid single" hidden>
+        <p class="help">연구실 구성원만 가입할 수 있습니다. 가입 후 메일 인증과 관리자 승인을 거치면 사용할 수 있습니다.</p>
+        ${fieldHTML({ name: 'name', label: '이름', required: true })}
+        ${fieldHTML({ name: 'position', label: '직위', type: 'select', options: ALL_POSITIONS, required: true }, '석사과정')}
+        ${fieldHTML({ name: 'email', label: '이메일 (아이디로 사용)', type: 'email', required: true })}
+        ${fieldHTML({ name: 'password', label: '비밀번호 (8자 이상)', type: 'password', required: true })}
+        ${fieldHTML({ name: 'password2', label: '비밀번호 확인', type: 'password', required: true })}
+        <div class="form-error" hidden></div>
+        <button class="btn btn-primary wide" type="submit">가입 신청</button>
+      </form>
+      <form data-pane="forgot" class="form-grid single" hidden>
+        <p class="help">가입한 이메일로 비밀번호 재설정 링크를 보내 드립니다.</p>
+        ${fieldHTML({ name: 'email', label: '이메일', type: 'email', required: true })}
+        <div class="form-error" hidden></div>
+        <button class="btn btn-primary wide" type="submit">재설정 메일 보내기</button>
+      </form></div>`;
+    const tabs = $$('.tab', root);
+    const show = (t) => { tabs.forEach((b) => b.classList.toggle('active', b.dataset.tab === t)); $$('[data-pane]', root).forEach((p) => { p.hidden = p.dataset.pane !== t; }); };
+    tabs.forEach((b) => b.addEventListener('click', () => show(b.dataset.tab)));
+    const handle = (pane, fn) => {
+      const f = $(`[data-pane="${pane}"]`, root);
+      f.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!f.reportValidity()) return;
+        const err = $('.form-error', f); err.hidden = true;
+        const btn = $('button[type=submit]', f); const old = btn.textContent; btn.disabled = true; btn.textContent = '처리 중…';
+        try { await fn(f); } catch (x) { err.textContent = errMsg(x); err.hidden = false; } finally { btn.disabled = false; btn.textContent = old; }
+      });
+    };
+    const redirect = location.origin + link('/login/');
+    handle('login', async (f) => {
+      const { error } = await sb.auth.signInWithPassword({ email: f.email.value.trim(), password: f.password.value });
+      if (error) throw error;
+      await refreshAuth();
+      location.href = !Auth.approved() ? link('/login/') : (Auth.account.must_change_password ? link('/my/#pw-form') : link('/my/'));
+    });
+    handle('signup', async (f) => {
+      if (f.password.value.length < 8) throw new Error('비밀번호는 8자 이상이어야 합니다.');
+      if (f.password.value !== f.password2.value) throw new Error('비밀번호가 서로 다릅니다.');
+      const { data, error } = await sb.auth.signUp({
+        email: f.email.value.trim(), password: f.password.value,
+        options: { data: { name: f.name.value.trim(), position: f.position.value }, emailRedirectTo: redirect },
+      });
+      if (error) throw error;
+      if (data && data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        throw new Error('이미 가입된 이메일입니다. 로그인하거나 비밀번호 찾기를 이용하세요.');
+      }
+      root.innerHTML = `<div class="auth-box card"><h1>가입 신청 완료</h1>
+        <p><strong>${esc(f.email.value.trim())}</strong> 로 인증 메일을 보냈습니다.</p>
+        <ol class="steps"><li>메일의 링크를 눌러 인증합니다. (스팸함도 확인)</li><li>관리자가 승인하면 로그인할 수 있습니다.</li></ol>
+        <a class="btn btn-ghost" href="${link('/')}">홈으로</a></div>`;
+    });
+    handle('forgot', async (f) => {
+      const { error } = await sb.auth.resetPasswordForEmail(f.email.value.trim(), { redirectTo: location.origin + link('/login/?mode=reset') });
+      if (error) throw error;
+      toast('재설정 메일을 보냈습니다. 메일함을 확인하세요.', 'ok');
+    });
+  };
+
+  // 내 정보 ----------------------------------------------------------
+  pages.my = async function () {
+    const root = $('#app');
+    if (!sb) { root.innerHTML = notConfiguredNote(); return; }
+    if (!Auth.session) { location.href = link('/login/'); return; }
+    if (!Auth.approved()) { location.href = link('/login/'); return; }
+    const m = Auth.member;
+    const fields = memberFields(false);
+    const [pubs, members] = await Promise.all([load('publications'), load('members')]);
+    const mm = Object.fromEntries(members.map((x) => [x.id, x]));
+    const myPubs = m ? sortPubs(pubs.filter((p) => (p.member_ids || []).includes(m.id))) : [];
+    root.innerHTML = `<div class="page-head"><h1>내 정보</h1><div class="page-actions">
+        ${m ? `<a class="btn btn-ghost" href="${link('/members/')}#${esc(m.slug)}">내 카드 보기</a>` : ''}</div></div>
+      <p class="hint">${esc(Auth.session.user.email)} · ${Auth.admin() ? '관리자' : '구성원'} 계정 · 저장하면 홈페이지에 바로 반영됩니다.</p>
+      <form id="my-form" class="card form-card form-grid">${formHTML(fields, m || { name: Auth.account.display_name, position: Auth.account.requested_position || '석사과정', email: Auth.session.user.email })}
+        <div class="form-error" hidden></div>
+        <div class="form-actions wide"><span class="spacer"></span><button class="btn btn-primary" type="submit">저장</button></div>
+      </form>
+      <section class="section"><div class="section-head"><h2 class="section-title">내 논문</h2><a class="more" href="${link('/publications/')}">논문 등록 →</a></div>
+        ${myPubs.length ? `<ol class="pub-list">${myPubs.map((p) => pubItem(p, mm)).join('')}</ol>` : emptyBox('아직 연결된 논문이 없습니다. ORCID를 등록하거나 논문 페이지에서 직접 등록하세요.')}
+      </section>
+      <section class="section"><h2 class="section-title">바로가기</h2>
+        <div class="quick-links"><a class="card quick" href="${link('/gallery/')}">📷 갤러리 사진 올리기</a><a class="card quick" href="${link('/equipment/')}">🔧 장비 등록·상태 변경</a><a class="card quick" href="${link('/publications/')}">📄 논문 등록</a></div>
+      </section>
+      <section class="section"><h2 class="section-title">계정 · 비밀번호 변경</h2>
+        ${Auth.account.must_change_password ? '<p class="notice">임시 비밀번호로 로그인했습니다. 지금 새 비밀번호를 정해 주세요.</p>' : ''}
+        <form id="pw-form" class="card form-card form-grid">
+          ${fieldHTML({ name: 'password', label: '새 비밀번호 (8자 이상)', type: 'password' })}
+          ${fieldHTML({ name: 'password2', label: '새 비밀번호 확인', type: 'password' })}
+          <div class="form-actions wide"><span class="spacer"></span><button class="btn btn-ghost" type="submit">비밀번호 변경</button></div>
+        </form></section>`;
+    bindPhotoPreview(root);
+    const f = $('#my-form');
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!f.reportValidity()) return;
+      const err = $('.form-error', f); err.hidden = true;
+      const btn = $('button[type=submit]', f); btn.disabled = true; btn.textContent = '저장 중…';
+      try {
+        const saved = await saveMember(f, Auth.member, false);
+        Auth.member = saved;
+        toast('저장했습니다. 홈페이지에 바로 반영됩니다.', 'ok');
+        pages.my();
+      } catch (x) { err.textContent = errMsg(x); err.hidden = false; } finally { btn.disabled = false; btn.textContent = '저장'; }
+    });
+    $('#pw-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const p = e.target;
+      try { await changePassword(p.password.value, p.password2.value); toast('비밀번호를 바꿨습니다.', 'ok'); pages.my(); }
+      catch (x) { toast(errMsg(x), 'err'); }
+    });
+    if (location.hash === '#pw-form' || Auth.account.must_change_password) {
+      const pf = $('#pw-form'); pf.scrollIntoView({ block: 'center' }); pf.password.focus();
+    }
+    $$('[data-edit-pub]', root).forEach((b) => b.addEventListener('click', () => pubModal(pubs.find((p) => p.id === b.dataset.editPub), members, () => pages.my())));
+  };
+
+  // 관리자 -----------------------------------------------------------
+  pages.admin = async function () {
+    const root = $('#app');
+    if (!sb) { root.innerHTML = notConfiguredNote(); return; }
+    if (!Auth.admin()) { root.innerHTML = emptyBox('관리자만 볼 수 있는 페이지입니다.'); return; }
+    const [accRes, members, pubs] = await Promise.all([
+      sb.from('accounts').select('*').order('created_at', { ascending: false }),
+      load('members'), load('publications'),
+    ]);
+    const accounts = accRes.data || [];
+    const pending = accounts.filter((a) => a.status === 'pending');
+    const others = accounts.filter((a) => a.status !== 'pending');
+    const memberOf = (uid) => members.find((m) => m.user_id === uid);
+    const hiddenPubs = pubs.filter((p) => p.hidden);
+    const row = (a) => `<tr>
+        <td><strong>${esc(a.display_name || '-')}</strong><br><span class="small">아이디: ${esc(a.email)}</span></td>
+        <td>${esc(a.requested_position || '')}</td>
+        <td><span class="badge ${a.status}">${{ pending: '대기', approved: '승인', rejected: '거절' }[a.status]}</span>${a.is_admin ? ' <span class="badge admin">관리자</span>' : ''}</td>
+        <td class="small muted">${esc(String(a.created_at).slice(0, 10))}</td>
+        <td class="actions">${a.status !== 'approved' ? `<button class="btn btn-sm btn-primary" data-acc="${a.user_id}" data-set="approve">승인</button>` : ''}
+          ${a.status === 'pending' ? `<button class="btn btn-sm btn-ghost" data-acc="${a.user_id}" data-set="reject">거절</button>` : ''}
+          ${a.status === 'approved' && a.user_id !== Auth.uid() ? `<button class="btn btn-sm btn-ghost" data-acc="${a.user_id}" data-set="reject">사용 중지</button>` : ''}
+          ${a.status === 'approved' ? `<button class="btn btn-sm btn-ghost" data-acc="${a.user_id}" data-set="${a.is_admin ? 'unadmin' : 'admin'}">${a.is_admin ? '관리자 해제' : '관리자 지정'}</button>` : ''}
+          ${a.status === 'approved' ? `<button class="btn btn-sm btn-ghost" data-reset="${a.user_id}" data-email="${esc(a.email)}">비밀번호 초기화</button>` : ''}
+          ${a.status === 'approved' && memberOf(a.user_id) ? `<button class="btn btn-sm btn-ghost" data-edit-member="${memberOf(a.user_id).id}">정보 수정</button>` : ''}
+        </td></tr>`;
+    root.innerHTML = `<div class="page-head"><h1>관리자</h1></div>
+      <section class="section"><h2 class="section-title">가입 신청 <span class="count">${pending.length}</span></h2>
+        ${pending.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>이름</th><th>신청 직위</th><th>상태</th><th>신청일</th><th></th></tr></thead><tbody>${pending.map(row).join('')}</tbody></table></div>` : emptyBox('대기 중인 신청이 없습니다.')}
+      </section>
+      <section class="section"><h2 class="section-title">계정 목록</h2>
+        <div class="table-wrap"><table class="table"><thead><tr><th>이름</th><th>신청 직위</th><th>상태</th><th>가입일</th><th></th></tr></thead><tbody>${others.map(row).join('')}</tbody></table></div>
+      </section>
+      <section class="section"><div class="section-head"><h2 class="section-title">구성원 정보 수정</h2><button class="btn btn-sm btn-primary" data-add-member>계정 없는 구성원 추가</button></div>
+        <p class="hint">줄을 누르면 바로 수정할 수 있습니다. 교수님·예전 졸업생처럼 계정이 없는 분도 추가할 수 있고, 공개를 끄면 홈페이지에서 숨겨집니다.</p>
+        <input class="search" type="search" id="member-search" placeholder="이름·아이디·직위로 찾기">
+        <div class="table-wrap"><table class="table clickable" id="member-table"><thead><tr><th>이름</th><th>직위</th><th>아이디(계정)</th><th>공개</th><th></th></tr></thead><tbody>
+        ${members.slice().sort((a, b) => ALL_POSITIONS.indexOf(a.position) - ALL_POSITIONS.indexOf(b.position) || byKo(a.name, b.name)).map((m) => {
+          const acc = accounts.find((x) => x.user_id === m.user_id);
+          return `<tr data-row-member="${m.id}" data-search="${esc([m.name, m.name_en, m.position, acc ? acc.email : ''].join(' ').toLowerCase())}">
+          <td><strong>${esc(m.name)}</strong> <span class="muted small">${esc(m.name_en || '')}</span></td><td>${esc(m.position)}</td>
+          <td class="small">${acc ? esc(acc.email) : '<span class="muted">계정 없음</span>'}</td>
+          <td><label class="switch"><input type="checkbox" data-visible="${m.id}"${m.visible !== false ? ' checked' : ''}><span></span></label></td>
+          <td class="actions"><button class="btn btn-sm btn-ghost" data-edit-member="${m.id}">수정</button></td></tr>`; }).join('')}
+        </tbody></table></div>
+      </section>
+      <section class="section"><h2 class="section-title">숨긴 논문 <span class="count">${hiddenPubs.length}</span></h2>
+        ${hiddenPubs.length ? `<ul class="plain-list">${hiddenPubs.map((p) => `<li>${esc(p.title)} <span class="muted small">(${esc(p.year || '')})</span> <button class="btn btn-sm btn-ghost" data-unhide="${p.id}">다시 보이기</button></li>`).join('')}</ul>` : emptyBox('숨긴 논문이 없습니다. 논문 페이지에서 각 논문의 "수정"으로 숨길 수 있습니다.')}
+      </section>`;
+    const reload = () => pages.admin();
+    $$('[data-acc]', root).forEach((b) => b.addEventListener('click', async () => {
+      const act = b.dataset.set; const id = b.dataset.acc;
+      const patch = { approve: { status: 'approved' }, reject: { status: 'rejected', is_admin: false }, admin: { is_admin: true }, unadmin: { is_admin: false } }[act];
+      if (act === 'unadmin' && id === Auth.uid() && !confirm('본인의 관리자 권한을 해제할까요?')) return;
+      if (act === 'reject' && !confirm('이 계정을 거절/사용 중지할까요? (구성원 카드는 남습니다)')) return;
+      const r = await sb.from('accounts').update(patch).eq('user_id', id);
+      if (r.error) toast(errMsg(r.error), 'err'); else { toast('변경했습니다.', 'ok'); if (id === Auth.uid()) { await refreshAuth(); renderAuthNav(); } reload(); }
+    }));
+    $$('[data-visible]', root).forEach((c) => c.addEventListener('change', async () => {
+      const r = await sb.from('members').update({ visible: c.checked }).eq('id', c.dataset.visible);
+      if (r.error) { toast(errMsg(r.error), 'err'); c.checked = !c.checked; } else toast(c.checked ? '공개했습니다.' : '숨겼습니다.');
+    }));
+    $$('[data-edit-member]', root).forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); editMemberModal(members.find((m) => m.id === b.dataset.editMember), true, reload); }));
+    $$('[data-row-member]', root).forEach((tr) => tr.addEventListener('click', (e) => {
+      if (e.target.closest('input, label, button, a')) return;
+      editMemberModal(members.find((m) => m.id === tr.dataset.rowMember), true, reload);
+    }));
+    $('#member-search').addEventListener('input', (e) => {
+      const q = e.target.value.trim().toLowerCase();
+      $$('#member-table tbody tr', root).forEach((tr) => { tr.style.display = !q || tr.dataset.search.includes(q) ? '' : 'none'; });
+    });
+    $$('[data-reset]', root).forEach((b) => b.addEventListener('click', async () => {
+      const email = b.dataset.email;
+      if (!confirm(`${email} 의 비밀번호를 초기화할까요?\n임시 비밀번호가 만들어지고, 기존 로그인은 끊깁니다.`)) return;
+      const { data, error } = await sb.rpc('admin_reset_password', { target: b.dataset.reset });
+      if (error) return toast(errMsg(error), 'err');
+      showTempPassword(email, data);
+    }));
+    $('[data-add-member]', root).addEventListener('click', () => editMemberModal(null, true, reload));
+    $$('[data-unhide]', root).forEach((b) => b.addEventListener('click', async () => {
+      const r = await sb.from('publications').update({ hidden: false }).eq('id', b.dataset.unhide);
+      if (r.error) toast(errMsg(r.error), 'err'); else { toast('다시 보이게 했습니다.'); reload(); }
+    }));
+  };
+
+  // ------------------------------------------------------------------ boot
+  document.addEventListener('DOMContentLoaded', async () => {
+    $$('img[data-hide-on-error]').forEach((img) => {
+      const hide = () => img.remove();
+      if (img.complete && img.naturalWidth === 0) hide(); else img.addEventListener('error', hide);
+    });
+    await authReady;
+    renderAuthNav();
+    renderPasswordBanner();
+    const page = document.body.dataset.page;
+    if (pages[page]) {
+      try { await pages[page](); } catch (e) {
+        console.error(e);
+        const app = $('#app'); if (app) app.insertAdjacentHTML('afterbegin', `<p class="notice">불러오는 중 오류가 발생했습니다: ${esc(errMsg(e))}</p>`);
+      }
+    }
+  });
+
+  window.Lab = { sb, Auth, load };
+})();

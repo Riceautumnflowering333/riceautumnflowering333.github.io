@@ -1,0 +1,37 @@
+name: 매일 백업
+
+# 매일 공개 데이터를 저장소에 백업합니다 (Supabase 장애 대비 + 무료 프로젝트 일시정지 방지)
+on:
+  schedule:
+    - cron: "41 18 * * *"   # 매일 03:41 (한국 시간)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_URL: https://rilbtpeuziblxkrotvok.supabase.co
+      SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r scripts/requirements.txt
+      - name: 백업 만들기
+        working-directory: scripts
+        run: python snapshot.py
+      - name: 변경 시 커밋 & 배포
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/data/snapshot.json
+          if git diff --cached --quiet; then echo "변경 없음"; exit 0; fi
+          git commit -m "데이터 백업"
+          git push
+          gh workflow run deploy.yml --ref main
