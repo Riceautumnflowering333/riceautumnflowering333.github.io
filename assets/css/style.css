@@ -432,3 +432,9 @@ details.news-item[data-empty] > summary { cursor: default; }
 @media (min-width: 760px) { #about_intro .prose ul { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 32px; } }
 .research-card h3 { font-size: 1.02rem; font-weight: 700; color: var(--ink); }
 .research-card .prose { line-height: 1.7; }
+/* 구성원 카드: 사진 작게, 수료 표시는 이름 옆 */
+.member-photo { flex: 0 0 72px; }
+.member-photo img { width: 72px; height: 72px; }
+.member-wide .member-photo { flex-basis: 112px; }
+.member-wide .member-photo img { width: 112px; height: 112px; }
+.member h3 .pos-tag { margin: 0 0 0 4px; vertical-align: 2px; }

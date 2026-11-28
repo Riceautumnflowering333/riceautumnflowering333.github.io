@@ -507,8 +507,7 @@
     return `<article class="card member${wide ? ' member-wide' : ''}${m.visible === false ? ' is-hidden' : ''}" id="${esc(m.slug)}">
       <div class="member-photo"><img src="${esc(imgUrl(m.photo_url) || PLACEHOLDER)}" alt="${esc(m.name)}" loading="lazy"></div>
       <div class="member-body"><div class="member-info">
-        <h3>${esc(nameMain(m))}${nameSub(m) ? ` <span class="name-en">${esc(nameSub(m))}</span>` : ''}</h3>
-        ${['박사수료', '석박사통합과정', '석사수료'].includes(m.position) ? `<span class="pos-tag">${esc(posLabel(m.position))}</span>` : ''}
+        <h3>${esc(nameMain(m))}${nameSub(m) ? ` <span class="name-en">${esc(nameSub(m))}</span>` : ''}${['박사수료', '석박사통합과정', '석사수료'].includes(m.position) ? ` <span class="pos-tag">${esc(posLabel(m.position))}</span>` : ''}</h3>
         ${en(m, 'education') ? `<ul class="member-edu">${en(m, 'education').split('\n').map((x) => x.trim()).filter(Boolean).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
         ${en(m, 'bio') ? (wide ? `<ul class="member-edu member-career">${String(en(m, 'bio')).split('\n').map((x) => x.trim()).filter(Boolean).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : `<p class="member-bio">${nl2br(en(m, 'bio'))}</p>`) : ''}
         <div class="member-links">${links.join('')}</div>
