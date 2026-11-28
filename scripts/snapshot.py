@@ -21,6 +21,7 @@ def main():
     supa.require()
     data = {
         "members": clean(supa.get("members", "select=*&visible=eq.true&order=sort_order,name")),
+        "site_pages": clean(supa.get("site_pages", "select=*")),
         "publications": clean(supa.get("publications", "select=*&hidden=eq.false&order=year.desc.nullslast,title")),
         "gallery": clean(supa.get("gallery", "select=*&order=date.desc")),
         "equipment": clean(supa.get("equipment", "select=*&order=name")),

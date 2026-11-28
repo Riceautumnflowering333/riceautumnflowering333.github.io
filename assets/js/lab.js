@@ -8,7 +8,12 @@
 
   const C = window.LAB_CONFIG || {};
   const BASE = C.baseurl || '';
-  const POSITIONS = C.positions || ['교수', '박사후연구원', '연구원', '박사과정', '석사과정', '학부연구생'];
+  const POSITIONS = C.positions || ['교수', '박사후연구원', '박사수료', '박사과정', '석박사통합과정', '석사과정', '연구원', '학부연구생'];
+  const POSITION_EN = {
+    '교수': 'Professor', '박사후연구원': 'Postdoctoral Researcher', '박사수료': 'Ph.D. Candidate', '박사과정': 'Ph.D. Student',
+    '석박사통합과정': 'Integrated M.S.–Ph.D. Student', '석사과정': 'M.S. Student', '연구원': 'Researcher',
+    '학부연구생': 'Undergraduate Intern', '졸업생': 'Alumni',
+  };
   const ALL_POSITIONS = POSITIONS.concat(['졸업생']);
   const DEGREES = [['박사', 'Ph.D.'], ['석사', 'M.S.'], ['박사후연구원', 'Postdoc'], ['연구원', 'Researcher'], ['학사', 'B.S.']];
   const CATEGORIES = ['모션캡처', '힘·압력 측정', '근전도', 'IMU·웨어러블', '컴퓨터·소프트웨어', '기타'];
@@ -287,6 +292,7 @@
     { name: 'position', label: '직위', type: 'select', options: ALL_POSITIONS, required: true },
     { name: 'email', label: '연구용 이메일', type: 'email' },
     { name: 'research', label: '연구 분야', placeholder: '보행 분석, 낙상 예방', wide: true },
+    { name: 'education', label: '학력', type: 'textarea', rows: 3, wide: true, placeholder: 'M.S., 경희대학교 체육학과 (2025)\nB.S., 경희대학교 (2023)', help: '한 줄에 하나씩 적어 주세요.' },
     { name: 'bio', label: '자기소개', type: 'textarea', wide: true, help: '2~3문장을 권장합니다.' },
     { name: 'photo_url', label: '프로필 사진', type: 'photo', square: true, wide: true, help: '정사각형으로 자동으로 잘리고 크기가 줄어듭니다.' },
     { section: '논문 자동 수집' , note: '등록해 두면 매주 논문이 자동으로 추가됩니다.' },
@@ -308,7 +314,7 @@
 
   function cleanMember(v) {
     const out = {};
-    ['name', 'name_en', 'position', 'email', 'research', 'bio', 'degree', 'grad_year', 'thesis', 'current_position'].forEach((k) => {
+    ['name', 'name_en', 'position', 'email', 'research', 'education', 'bio', 'degree', 'grad_year', 'thesis', 'current_position'].forEach((k) => {
       if (k in v) out[k] = v[k];
     });
     if (v.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.email)) throw new Error('이메일 형식이 올바르지 않습니다.');
@@ -366,6 +372,7 @@
       <div class="member-body">
         <h3>${esc(m.name)}${m.name_en ? ` <span class="name-en">${esc(m.name_en)}</span>` : ''}</h3>
         ${m.research ? `<p class="member-research">${esc(m.research)}</p>` : ''}
+        ${m.education ? `<ul class="member-edu">${m.education.split('\n').map((x) => x.trim()).filter(Boolean).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
         ${m.bio ? `<p class="member-bio">${nl2br(m.bio)}</p>` : ''}
         <div class="member-links">${links.join('')}</div>
         ${editable ? `<button class="link-btn" data-edit-member="${esc(m.id)}">수정</button>` : ''}
@@ -446,8 +453,64 @@
     if (main) main.insertAdjacentHTML('afterbegin', `<p class="notice">임시 비밀번호로 로그인했습니다. <a href="${link('/my/')}#pw-form">새 비밀번호를 정해 주세요 →</a></p>`);
   }
 
+  // 소개 글 서식: 빈 줄 = 문단, "## " = 소제목, "- " = 목록 (HTML은 그대로 글자로 표시)
+  function richText(src) {
+    const out = [];
+    let list = null;
+    const flush = () => { if (list) { out.push(`<ul>${list.join('')}</ul>`); list = null; } };
+    String(src || '').replace(/\r/g, '').split(/\n{2,}/).forEach((block) => {
+      block.split('\n').forEach((line, i, arr) => {
+        const t = line.trim();
+        if (!t) return;
+        if (t.startsWith('## ')) { flush(); out.push(`<h3>${esc(t.slice(3))}</h3>`); }
+        else if (t.startsWith('- ')) { (list = list || []).push(`<li>${esc(t.slice(2))}</li>`); }
+        else { flush(); out.push(`<p>${esc(t)}</p>`); }
+      });
+      flush();
+    });
+    return out.join('');
+  }
+
   // ------------------------------------------------------------------ pages
   const pages = {};
+
+  // 연구실 소개 -------------------------------------------------------
+  const ABOUT_SECTIONS = [
+    { key: 'about_intro', label: '연구실 소개' },
+    { key: 'about_research', label: '연구 분야' },
+    { key: 'about_pi', label: '책임교수' },
+    { key: 'about_join', label: '함께할 연구원 모집' },
+  ];
+  pages.about = async function () {
+    const root = $('#app');
+    const rows = await load('site_pages');
+    const byKey = Object.fromEntries(rows.map((r) => [r.key, r]));
+    let html = notConfiguredNote() + `<div class="page-head"><h1>연구실 소개</h1></div>`;
+    ABOUT_SECTIONS.forEach((sec) => {
+      const r = byKey[sec.key] || { title: sec.label, body: '' };
+      if (!r.body && !Auth.admin()) return;
+      html += `<section class="section about-section" id="${sec.key}">
+        <div class="section-head"><h2 class="section-title">${esc(r.title || sec.label)}</h2>
+          ${Auth.admin() ? `<button class="btn btn-sm btn-ghost" data-edit-page="${sec.key}">수정</button>` : ''}</div>
+        <div class="card prose">${r.body ? richText(r.body) : '<p class="muted">아직 내용이 없습니다. 수정 버튼으로 작성하세요.</p>'}</div>
+      </section>`;
+    });
+    root.innerHTML = html;
+    $$('[data-edit-page]', root).forEach((b) => b.addEventListener('click', () => {
+      const sec = ABOUT_SECTIONS.find((x) => x.key === b.dataset.editPage);
+      const r = byKey[sec.key] || { title: sec.label, body: '' };
+      const fields = [
+        { name: 'title', label: '제목', required: true, wide: true },
+        { name: 'body', label: '내용', type: 'textarea', rows: 14, wide: true, help: '빈 줄로 문단을 나눕니다. "## 소제목", "- 목록" 형식을 쓸 수 있습니다.' },
+      ];
+      openModal(`${sec.label} 수정`, formHTML(fields, r), async (form) => {
+        const v = readForm(form, fields);
+        const res = await sb.from('site_pages').upsert({ key: sec.key, title: v.title, body: v.body }).select().maybeSingle();
+        if (res.error) throw res.error;
+        toast('저장했습니다. 바로 반영됩니다.', 'ok'); pages.about();
+      });
+    }));
+  };
 
   // 홈 -------------------------------------------------------------
   pages.home = async function () {
@@ -479,7 +542,7 @@
       `</div></div>`;
     POSITIONS.forEach((pos) => {
       const g = members.filter((m) => m.position === pos).sort(sortCur);
-      if (g.length) html += `<section class="section"><h2 class="section-title">${esc(pos)}</h2><div class="grid grid-members">${g.map(memberCard).join('')}</div></section>`;
+      if (g.length) html += `<section class="section"><h2 class="section-title">${esc(pos)} <span class="muted">${esc(POSITION_EN[pos] || '')}</span></h2><div class="grid grid-members">${g.map(memberCard).join('')}</div></section>`;
     });
     const others = members.filter((m) => !ALL_POSITIONS.includes(m.position)).sort(sortCur);
     if (others.length) html += `<section class="section"><h2 class="section-title">기타</h2><div class="grid grid-members">${others.map(memberCard).join('')}</div></section>`;
