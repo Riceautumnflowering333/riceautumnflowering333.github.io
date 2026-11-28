@@ -1702,6 +1702,9 @@
     if (!EN) return;
     document.documentElement.lang = 'en';
     $$('[data-en]').forEach((el) => { el.textContent = el.dataset.en; });
+    // 상단 소속: 넓은 화면에서는 학과까지 한 줄, 좁으면 대학 이름만
+    const be = $('.brand-en');
+    if (be && / · /.test(be.textContent)) { const [u, d] = be.textContent.split(' · '); be.innerHTML = `${esc(u)}<span class="brand-dept"> · ${esc(d)}</span>`; }
     $$('[data-en-html]').forEach((el) => { el.innerHTML = esc(el.dataset.enHtml).replace(/\|/g, '<br>'); });
     const t = document.body.dataset.titleEn;
     document.title = (t ? t + ' | ' : '') + 'Clinical Biomechanics Lab';

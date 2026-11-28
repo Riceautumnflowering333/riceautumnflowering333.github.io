@@ -438,3 +438,12 @@ details.news-item[data-empty] > summary { cursor: default; }
 .member-wide .member-photo { flex-basis: 112px; }
 .member-wide .member-photo img { width: 112px; height: 112px; }
 .member h3 .pos-tag { margin: 0 0 0 4px; vertical-align: 2px; }
+/* 상단 로고 옆 소속: 한 줄로 */
+.brand-en { white-space: nowrap; }
+@media (max-width: 640px) { .brand-text { min-width: 0; } .brand-en { overflow: hidden; text-overflow: ellipsis; max-width: 62vw; display: block; } }
+.header-inner { gap: 12px; }
+.brand { min-width: 0; flex: 0 1 auto; }
+.brand-text { min-width: 0; }
+.brand-en { overflow: hidden; text-overflow: ellipsis; }
+@media (min-width: 761px) { .site-nav a { padding-left: 9px; padding-right: 9px; } .brand-en { font-size: .74rem; letter-spacing: 0; } }
+@media (max-width: 1180px) { .brand-dept { display: none; } }
