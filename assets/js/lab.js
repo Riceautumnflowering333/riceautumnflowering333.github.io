@@ -975,19 +975,34 @@
       }, { pub_type: PUB_TYPES[(cur && cur.tab) || 'journal'] });
     });
     $$('[data-edit-pub]', root).forEach((b) => b.addEventListener('click', () => pubModal(pubs.find((p) => p.id === b.dataset.editPub), members, reload)));
-    const bmk = $('[data-bookmarklet]', root);
-    if (bmk) bmk.addEventListener('click', (e) => { e.preventDefault(); toast('이 버튼은 누르지 말고 북마크바로 끌어다 놓으세요. 도서관 검색 결과 화면에서 북마크를 누르면 됩니다.'); });
     const openLibImport = (prefill) => {
       const found = prefill ? parseLibraryList(prefill) : [];
       const f = (found.length ? [{ section: `도서관 화면에서 학위논문 ${found.length}편을 찾았습니다`, note: found.map((x) => `${x.year || ''} ${x.authors[0] || ''} – ${x.title}`).join(' / ') + ' — 이미 있는 것은 건너뜁니다.' }] : [])
-        .concat([{ name: 'text', label: '도서관 검색 결과 (전체 복사한 내용)', type: 'textarea', rows: found.length ? 3 : 10, wide: true, required: true, placeholder: '도서관 검색 결과 페이지에서 Ctrl+A → Ctrl+C 한 내용을 여기에 Ctrl+V' }]);
+        .concat([{ name: 'text', label: '도서관 화면 (전체 복사한 내용)', type: 'textarea', rows: found.length ? 3 : 8, wide: true, required: true, placeholder: '도서관 검색 결과(또는 상세정보) 화면에서 Ctrl+A → Ctrl+C 한 내용을 여기에 Ctrl+V' }]);
       openModal('경희대 도서관 학위논문 가져오기', formHTML(f, { text: prefill || '' }), async (form) => {
         const text = form.elements.text.value;
         if (text.length > 500000) throw new Error('내용이 너무 깁니다.');
         const n = await importLibraryTheses(text, pubsAll, members);
         toast(n.added ? `학위논문 ${n.added}편을 추가했습니다.${n.skipped ? ` (이미 있는 ${n.skipped}편은 건너뜀)` : ''}` : `새로 추가할 학위논문이 없습니다.${n.skipped ? ` (이미 있는 ${n.skipped}편)` : ''}`, n.added ? 'ok' : '');
         if (n.added) { const u = new URL(location.href); u.searchParams.set('type', 'thesis'); history.replaceState(null, '', u); reload(); }
-      }, { submit: '가져오기' });
+      }, {
+        submit: '가져오기',
+        onOpen(form) {
+          const box = document.createElement('div'); box.className = 'lib-preview';
+          form.elements.text.closest('.field').after(box);
+          const upd = () => {
+            const v = form.elements.text.value;
+            const items = v.trim() ? (parseCitations(v).length ? parseCitations(v) : parseLibraryList(v)) : [];
+            const key = (t) => String(t || '').toLowerCase().replace(/[^0-9a-z가-힣]/g, '');
+            const have = new Set(pubsAll.map((p) => key(p.title)));
+            box.innerHTML = !v.trim() ? '' : items.length
+              ? `<p class="small"><strong>학위논문 ${items.length}편</strong>을 찾았습니다 (새로 추가 ${items.filter((x) => !have.has(key(x.title))).length}편)</p><ul class="plain-list small">${items.map((x) => `<li>${have.has(key(x.title)) ? '<span class="muted">이미 있음 · </span>' : '<span class="badge thesis">새로</span> '}${esc(String(x.year || ''))} ${esc(x.authors[0] || '')} – ${esc(x.title)}${x.degree ? ` <span class="muted">(${x.degree === 'doctoral' ? '박사' : '석사'})</span>` : ''}</li>`).join('')}</ul>`
+              : '<p class="small muted">아직 학위논문을 찾지 못했습니다. 도서관 화면 전체를 복사했는지 확인해 주세요.</p>';
+          };
+          form.elements.text.addEventListener('input', upd); upd();
+          if (!prefill) setTimeout(() => form.elements.text.focus(), 50);
+        },
+      });
     };
     const libPaste = $('[data-lib-paste]', root);
     if (libPaste) libPaste.addEventListener('click', () => openLibImport(''));
@@ -1008,13 +1023,9 @@
   function thesisTools(members) {
     const profs = members.filter((m) => m.position === '교수' && m.visible !== false).map((m) => m.name);
     const links = (profs.length ? profs : ['']).filter(Boolean).map((n) => `<a href="https://lib.khu.ac.kr/search/tot/result?st=KWRD&si=TOTAL&cpp=100&q=${encodeURIComponent('지도교수: ' + n)}" target="_blank" rel="noopener">① 경희대 도서관에서 '${esc(n)}' 지도 학위논문 찾기 ↗</a>`).join(' · ');
-    // 북마크 버튼: 지금 보고 있는 도서관 검색 결과 화면의 글만 읽어 이 사이트로 넘깁니다 (다른 페이지를 따로 열지 않음)
-    const target = location.origin + link('/publications/') + '?type=thesis#lib=';
-    const bm = `javascript:(()=>{if(location.hostname!=='lib.khu.ac.kr'){alert('경희대 도서관 검색 결과 화면에서 눌러 주세요.');return}window.open('${target}'+encodeURIComponent(document.body.innerText.slice(0,60000)),'_blank')})()`;
     return `<div class="thesis-tools">${links}
-      <a class="btn btn-sm btn-primary bookmarklet" href="${esc(bm)}" title="북마크바로 끌어다 놓으세요" data-bookmarklet>② 연구실로 보내기</a>
-      <button type="button" class="btn btn-sm btn-ghost" data-lib-paste>붙여넣기로 가져오기</button>
-      <p class="help"><strong>처음 한 번:</strong> "② 연구실로 보내기" 버튼을 브라우저 북마크바로 끌어다 놓으세요(PC). <strong>그다음부터:</strong> ①로 도서관 검색 결과를 열고 → 북마크바의 "② 연구실로 보내기"를 누르면 → 이 페이지가 열리며 새 학위논문만 골라 등록합니다. 휴대폰에서는 도서관 화면을 전체 복사해 "붙여넣기로 가져오기"를 쓰세요.</p></div>`;
+      <button type="button" class="btn btn-sm btn-primary" data-lib-paste>② 붙여넣기로 가져오기</button>
+      <p class="help">①로 도서관 검색 결과를 열고 → 그 화면에서 <strong>Ctrl+A</strong>(전체 선택) → <strong>Ctrl+C</strong>(복사) → ②에 <strong>Ctrl+V</strong>. 메뉴·안내 글 같은 다른 글씨가 섞여도 학위논문만 골라 넣고, 이미 있는 것은 건너뜁니다. (휴대폰: 화면을 길게 눌러 전체 선택 → 복사)</p></div>`;
   }
 
   function parseCitations(text) {
@@ -1057,6 +1068,19 @@
       out.push({ title, authors: w[0] && !/대학교|학위논문|^(19|20)\d{2}/.test(w[0]) ? [w[0]] : [], year: year ? parseInt(year, 10) : null,
         thesis: true, degree: w.some((x) => /박사/.test(x)) ? 'doctoral' : w.some((x) => /석사/.test(x)) ? 'master' : '', url: '' });
     });
+    // 상세정보 화면을 복사한 경우: "서명/저자사항 제목 / 저자 저", "발행사항 … 2024", "학위논문주기 학위논문(석사)"
+    if (!out.length) {
+      const T = String(text).replace(/\r/g, '');
+      const g = (k) => { const m = T.match(new RegExp(k + '\\s*[\\t:]?\\s*([^\\n]+)')); return m ? m[1].trim() : ''; };
+      const sa = g('서명/저자사항');
+      if (sa && /학위논문/.test(T)) {
+        const [t, a] = sa.split(/\s+\/\s+/);
+        const note = g('학위논문주기');
+        const y = (g('발행사항').match(/(19|20)\d{2}/) || note.match(/(19|20)\d{2}/) || [])[0];
+        out.push({ title: (t || '').replace(/\s*\[전자자료\]\s*/g, ' ').replace(/^\(The\)\s*/i, 'The ').trim(), authors: [(g('개인저자') || (a || '').replace(/\s*저\.?$/, '')).replace(/[,;\s]+$/, '')].filter(Boolean),
+          year: y ? parseInt(y, 10) : null, thesis: true, degree: /박사/.test(note) ? 'doctoral' : /석사/.test(note) ? 'master' : '', url: '' });
+      }
+    }
     return out;
   }
 
