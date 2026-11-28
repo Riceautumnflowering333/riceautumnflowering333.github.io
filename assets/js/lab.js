@@ -879,7 +879,7 @@
       (Auth.approved() ? `<button class="btn btn-ghost" data-add-thesis>학위논문 등록</button><button class="btn btn-ghost" data-add-conf>학회 발표 등록</button><button class="btn btn-primary" data-add-pub>논문 등록</button>` : '') + `</div></div>
       ${focus ? `<p class="notice">${esc(focus.name)}의 논문만 보는 중입니다. <a href="${link('/publications/')}">연구실 전체 보기 →</a></p>` : ''}
       <div class="tabs pub-tabs">
-        ${Object.keys(PUB_TYPES).map((k) => `<button class="tab${tab === k ? ' active' : ''}" data-tab="${k}">${TAB_LABEL[k]} <span class="tab-count">${groups[k].length}</span></button>`).join('')}
+        ${Object.keys(PUB_TYPES).filter((k) => groups[k].length || k === tab).map((k) => `<button class="tab${tab === k ? ' active' : ''}" data-tab="${k}">${TAB_LABEL[k]} <span class="tab-count">${groups[k].length}</span></button>`).join('')}
       </div>
       ${Object.keys(PUB_TYPES).map((k) => `<div data-pane="${k}"${tab === k ? '' : ' hidden'}>${byYear(groups[k])}</div>`).join('')}`;
     $$('.pub-tabs .tab', root).forEach((b) => b.addEventListener('click', () => {
