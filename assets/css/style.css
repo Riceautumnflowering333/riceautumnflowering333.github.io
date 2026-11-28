@@ -461,3 +461,11 @@ h1, h2, h3 { text-wrap: balance; }
   .about-section .prose h3 { margin: 22px 0 8px; }
   .research-card { padding: 16px 18px; }
 }
+
+/* 구성원 카드(교수 제외): 이름·영문 이름·수료 표시를 한 줄에, 최근 연구 실적은 사진 아래부터 카드 전체 너비로 */
+.member:not(.member-wide) { flex-wrap: wrap; row-gap: 10px; container-type: inline-size; }
+.member:not(.member-wide) .member-body { flex: 1; }
+.member:not(.member-wide) > .member-pubs { flex: 1 0 100%; margin-top: 0; }
+.member:not(.member-wide) h3 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: min(1.08rem, calc((100cqi - 120px) / 13)); }
+.member:not(.member-wide) h3 .name-en { font-size: .8em; }
+.member:not(.member-wide) h3 .pos-tag { font-size: .68em; }

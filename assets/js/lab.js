@@ -20,6 +20,9 @@
   const EN = LANG === 'en';
   const tr = (ko, en) => (EN ? en : ko);
   const posLabel = (pos) => (EN ? POSITION_EN[pos] || pos : pos);
+  // 이름 옆 수료 표시는 줄임말로 (전체 이름은 마우스를 올리면 보임)
+  const POS_TAG_SHORT = { '박사수료': ['박사수료', 'Ph.D. Cand.'], '석사수료': ['석사수료', 'M.S. Cand.'], '석박사통합과정': ['석박통합', 'M.S./Ph.D.'] };
+  const posTag = (pos) => (POS_TAG_SHORT[pos] ? POS_TAG_SHORT[pos][EN ? 1 : 0] : posLabel(pos));
   const nameMain = (m) => (EN ? m.name_en || m.name : m.name);
   const nameSub = (m) => (EN ? (m.name_en ? m.name : '') : m.name_en || '');
   const CAT_EN = { '모션캡처': 'Motion Capture', '힘·압력 측정': 'Force & Pressure', '근전도': 'EMG', 'IMU·웨어러블': 'IMU & Wearables', '컴퓨터·소프트웨어': 'Computers & Software', '기타': 'Other' };
@@ -507,13 +510,12 @@
     return `<article class="card member${wide ? ' member-wide' : ''}${m.visible === false ? ' is-hidden' : ''}" id="${esc(m.slug)}">
       <div class="member-photo"><img src="${esc(imgUrl(m.photo_url) || PLACEHOLDER)}" alt="${esc(m.name)}" loading="lazy"></div>
       <div class="member-body"><div class="member-info">
-        <h3>${esc(nameMain(m))}${nameSub(m) ? ` <span class="name-en">${esc(nameSub(m))}</span>` : ''}${['박사수료', '석박사통합과정', '석사수료'].includes(m.position) ? ` <span class="pos-tag">${esc(posLabel(m.position))}</span>` : ''}</h3>
+        <h3>${esc(nameMain(m))}${nameSub(m) ? ` <span class="name-en">${esc(nameSub(m))}</span>` : ''}${['박사수료', '석박사통합과정', '석사수료'].includes(m.position) ? ` <span class="pos-tag" title="${esc(posLabel(m.position))}">${esc(posTag(m.position))}</span>` : ''}</h3>
         ${en(m, 'education') ? `<ul class="member-edu">${en(m, 'education').split('\n').map((x) => x.trim()).filter(Boolean).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
         ${en(m, 'bio') ? (wide ? `<ul class="member-edu member-career">${String(en(m, 'bio')).split('\n').map((x) => x.trim()).filter(Boolean).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : `<p class="member-bio">${nl2br(en(m, 'bio'))}</p>`) : ''}
         <div class="member-links">${links.join('')}</div>
-        ${wide ? '' : pubsHTML}
         ${editable ? `<div class="card-actions"><button class="link-btn" data-edit-member="${esc(m.id)}">${tr('정보 수정', 'Edit')}</button><button class="link-btn" data-add-pub-for="${esc(m.id)}">+ 논문</button><button class="link-btn" data-add-conf-for="${esc(m.id)}">+ 학회 발표</button></div>` : ''}
-      </div>${wide ? pubsHTML : ''}</div>
+      </div>${wide ? pubsHTML : ''}</div>${wide ? '' : pubsHTML}
     </article>`;
   }
 
