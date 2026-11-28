@@ -412,3 +412,13 @@ details.news-item[data-empty] > summary { cursor: default; }
 /* 한/영 전환 버튼 */
 .lang-toggle { font: inherit; font-size: .82rem; font-weight: 600; color: var(--ink-2); background: none; border: 1px solid var(--line); border-radius: 999px; padding: 4px 11px; margin-left: 6px; cursor: pointer; }
 .lang-toggle:hover { color: var(--accent); border-color: var(--accent); }
+.pos-tag { display: inline-block; font-size: .72rem; font-weight: 600; color: var(--accent); background: var(--accent-soft); border-radius: 4px; padding: 1px 7px; margin: 2px 0 6px; }
+/* 소개 > 연구 분야 카드 */
+.research-cards { grid-template-columns: repeat(2, 1fr); gap: 16px; }
+.research-card { padding: 20px 22px; border-top: 3px solid var(--accent); }
+.research-card h3 { margin: 0 0 8px; font-size: 1.05rem; }
+.research-card .prose p { margin: 0 0 8px; color: var(--ink-2); font-size: .92rem; }
+.research-card .prose ul { margin: 0; padding-left: 18px; font-size: .9rem; }
+.research-card .prose li { margin: 3px 0; }
+@media (max-width: 760px) { .research-cards { grid-template-columns: 1fr; } }
+.research-card .prose { padding: 0; margin: 0; border: 0; background: none; box-shadow: none; }

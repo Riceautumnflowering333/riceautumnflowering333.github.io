@@ -8,10 +8,10 @@
 
   const C = window.LAB_CONFIG || {};
   const BASE = C.baseurl || '';
-  const POSITIONS = C.positions || ['교수', '박사후연구원', '박사수료', '박사과정', '석박사통합과정', '석사과정', '연구원', '학부연구생'];
+  const POSITIONS = C.positions || ['교수', '박사후연구원', '박사수료', '박사과정', '석박사통합과정', '석사수료', '석사과정', '연구원', '학부연구생'];
   const POSITION_EN = {
     '교수': 'Professor', '박사후연구원': 'Postdoctoral Researcher', '박사수료': 'Ph.D. Candidate', '박사과정': 'Ph.D. Student',
-    '석박사통합과정': 'Integrated M.S.–Ph.D. Student', '석사과정': 'M.S. Student', '연구원': 'Researcher',
+    '석박사통합과정': 'Integrated M.S.–Ph.D. Student', '석사수료': 'M.S. Candidate', '석사과정': 'M.S. Student', '연구원': 'Researcher',
     '학부연구생': 'Undergraduate Intern', '졸업생': 'Alumni',
   };
   const ALL_POSITIONS = POSITIONS.concat(['졸업생']);
@@ -23,6 +23,14 @@
   const nameMain = (m) => (EN ? m.name_en || m.name : m.name);
   const nameSub = (m) => (EN ? (m.name_en ? m.name : '') : m.name_en || '');
   const CAT_EN = { '모션캡처': 'Motion Capture', '힘·압력 측정': 'Force & Pressure', '근전도': 'EMG', 'IMU·웨어러블': 'IMU & Wearables', '컴퓨터·소프트웨어': 'Computers & Software', '기타': 'Other' };
+  // 저장 후 자동 번역 요청 (Supabase Edge Function 'translate'). 실패해도 저장에는 영향 없음
+  const HANGUL = /[\uac00-\ud7a3]/;
+  function autoTranslate(table, id) {
+    if (!sb || !id) return Promise.resolve(null);
+    return sb.functions.invoke('translate', { body: { table, id } }).then((r) => r.data).catch(() => null);
+  }
+  // 영어 화면에서 쓸 값: 번역본이 있으면 번역본
+  const en = (row, f) => (EN && row && row[f + '_en'] && HANGUL.test(row[f] || '') ? row[f + '_en'] : (row ? row[f] : ''));
   const STATUS_EN = { '사용 가능': 'Available', '대여 중': 'On loan', '점검·수리 중': 'Under maintenance', '사용 중지': 'Retired' };
   const DEGREES = [['박사', 'Ph.D.'], ['석사', 'M.S.'], ['박사후연구원', 'Postdoc'], ['연구원', 'Researcher'], ['학사', 'B.S.']];
   const CATEGORIES = ['모션캡처', '힘·압력 측정', '근전도', 'IMU·웨어러블', '컴퓨터·소프트웨어', '기타'];
@@ -44,7 +52,7 @@
   const imgUrl = (u) => (/^https:\/\//i.test(String(u || '')) ? String(u) : '');
   const byKo = (a, b) => String(a || '').localeCompare(String(b || ''), 'ko');
   // 서열: 직위 순서 → 관리자가 정한 순서(sort_order) → 이름
-  const posRank = (p) => { const i = ['교수', '박사후연구원', '박사수료', '박사과정', '석박사통합과정', '석사과정', '연구원', '학부연구생', '졸업생'].indexOf(p); return i < 0 ? 50 : i; };
+  const posRank = (p) => { const i = ['교수', '박사후연구원', '박사수료', '박사과정', '석박사통합과정', '석사수료', '석사과정', '연구원', '학부연구생', '졸업생'].indexOf(p); return i < 0 ? 50 : i; };
   const rankSort = (a, b) => posRank(a.position) - posRank(b.position) || (a.sort_order || 100) - (b.sort_order || 100) || byKo(a.name, b.name);
 
   function toast(msg, type) {
@@ -395,6 +403,7 @@
     else res = await sb.from('members').insert(row).select().maybeSingle();
     if (res.error) throw res.error;
     if (!res.data) throw new Error('저장되지 않았습니다. 권한을 확인해 주세요.');
+    autoTranslate('members', res.data.id);
     return res.data;
   }
 
@@ -490,8 +499,8 @@
         <ul>${myPubs.slice(0, n).map((p) => {
           const u = safeUrl(p.url) || (p.doi ? 'https://doi.org/' + p.doi : '');
           const when = (p.pub_type === 'conference' || p.pub_type === 'patent') && p.event_date ? String(p.event_date).slice(0, 7).replace('-', '.') : (p.year || '');
-          const t = esc(p.title) + (when ? ` <span class="muted">(${esc(when)})</span>` : '');
-          return `<li title="${esc(p.title)}"><span class="kind ${{ conference: 'conf', thesis: 'thesis', patent: 'patent' }[p.pub_type] || 'jour'}">${esc(kind(p))}</span>${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${t}</a>` : t}</li>`;
+          const t = esc(en(p, 'title')) + (when ? ` <span class="muted">(${esc(when)})</span>` : '');
+          return `<li title="${esc(en(p, 'title'))}"><span class="kind ${{ conference: 'conf', thesis: 'thesis', patent: 'patent' }[p.pub_type] || 'jour'}">${esc(kind(p))}</span>${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${t}</a>` : t}</li>`;
         }).join('')}</ul>
         <a class="more small" href="${link('/publications/')}?member=${esc(m.slug)}">${myPubs.length > n ? tr(`전체 ${myPubs.length}건 보기 →`, `See all ${myPubs.length} →`) : tr('연구 실적 페이지에서 보기 →', 'See on publications page →')}</a>
       </div>`;
@@ -499,8 +508,9 @@
       <div class="member-photo"><img src="${esc(imgUrl(m.photo_url) || PLACEHOLDER)}" alt="${esc(m.name)}" loading="lazy"></div>
       <div class="member-body"><div class="member-info">
         <h3>${esc(nameMain(m))}${nameSub(m) ? ` <span class="name-en">${esc(nameSub(m))}</span>` : ''}</h3>
-        ${m.education ? `<ul class="member-edu">${m.education.split('\n').map((x) => x.trim()).filter(Boolean).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
-        ${m.bio ? (wide ? `<ul class="member-edu member-career">${String(m.bio).split('\n').map((x) => x.trim()).filter(Boolean).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : `<p class="member-bio">${nl2br(m.bio)}</p>`) : ''}
+        ${['박사수료', '석박사통합과정', '석사수료'].includes(m.position) ? `<span class="pos-tag">${esc(posLabel(m.position))}</span>` : ''}
+        ${en(m, 'education') ? `<ul class="member-edu">${en(m, 'education').split('\n').map((x) => x.trim()).filter(Boolean).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+        ${en(m, 'bio') ? (wide ? `<ul class="member-edu member-career">${String(en(m, 'bio')).split('\n').map((x) => x.trim()).filter(Boolean).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : `<p class="member-bio">${nl2br(en(m, 'bio'))}</p>`) : ''}
         <div class="member-links">${links.join('')}</div>
         ${wide ? '' : pubsHTML}
         ${editable ? `<div class="card-actions"><button class="link-btn" data-edit-member="${esc(m.id)}">${tr('정보 수정', 'Edit')}</button><button class="link-btn" data-add-pub-for="${esc(m.id)}">+ 논문</button><button class="link-btn" data-add-conf-for="${esc(m.id)}">+ 학회 발표</button></div>` : ''}
@@ -514,8 +524,8 @@
       <img class="alumni-photo" src="${esc(imgUrl(m.photo_url) || PLACEHOLDER)}" alt="" loading="lazy">
       <div class="alumni-body">
         <div class="alumni-name"><strong>${esc(nameMain(m))}</strong>${nameSub(m) ? ` <span class="name-en">${esc(nameSub(m))}</span>` : ''}${m.grad_year ? ` <span class="alumni-year">${esc(m.grad_year)}</span>` : ''}</div>
-        ${m.thesis ? `<div class="alumni-thesis">${esc(m.thesis)}</div>` : ''}
-        ${m.current_position ? `<div class="alumni-now">${tr('현재', 'Now')}: ${esc(m.current_position)}</div>` : ''}
+        ${m.thesis ? `<div class="alumni-thesis">${esc(en(m, 'thesis'))}</div>` : ''}
+        ${m.current_position ? `<div class="alumni-now">${tr('현재', 'Now')}: ${esc(en(m, 'current_position'))}</div>` : ''}
         <div class="member-links">
           ${safeUrl(m.homepage) ? `<a href="${esc(safeUrl(m.homepage))}" target="_blank" rel="noopener">${tr('홈페이지', 'Homepage')}</a>` : ''}
           <a href="${link('/publications/')}?member=${esc(m.slug)}">${tr('논문', 'Publications')}</a>
@@ -530,15 +540,15 @@
     const u = safeUrl(p.url) || (p.doi ? 'https://doi.org/' + p.doi : '');
     const canEdit = !p.virtual && (Auth.admin() || (Auth.approved() && p.created_by && p.created_by === Auth.uid()));
     return `<li class="pub${p.hidden ? ' is-hidden' : ''}" data-members="${esc(slugs.join(' '))}">
-      <div class="pub-title">${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(p.title)}</a>` : esc(p.title)}</div>
+      <div class="pub-title">${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(en(p, 'title'))}</a>` : esc(en(p, 'title'))}</div>
       ${p.authors ? `<div class="pub-authors">${esc(p.authors)}</div>` : ''}
       <div class="pub-venue">${p.pub_type === 'conference'
-        ? `<span class="badge conf">${esc(presLabel(p.presentation) || 'Conference')}</span> ${[p.venue ? `<em>${esc(p.venue)}</em>` : '', esc(p.location || ''), esc(p.event_date ? String(p.event_date).replace(/-/g, '.') : (p.year || ''))].filter(Boolean).join(', ')}`
+        ? `<span class="badge conf">${esc(presLabel(p.presentation) || 'Conference')}</span> ${[p.venue ? `<em>${esc(en(p, 'venue'))}</em>` : '', esc(p.location || ''), esc(p.event_date ? String(p.event_date).replace(/-/g, '.') : (p.year || ''))].filter(Boolean).join(', ')}`
         : p.pub_type === 'patent'
-        ? `<span class="badge patent">${esc(p.patent_status || 'Patent')}</span> ${[p.venue ? `<em>${esc(p.venue)}</em>` : '', p.patent_no ? `No. ${esc(p.patent_no)}` : '', esc(p.event_date ? String(p.event_date).replace(/-/g, '.') : (p.year || ''))].filter(Boolean).join(', ')}`
+        ? `<span class="badge patent">${esc(p.patent_status || 'Patent')}</span> ${[p.venue ? `<em>${esc(en(p, 'venue'))}</em>` : '', p.patent_no ? `No. ${esc(p.patent_no)}` : '', esc(p.event_date ? String(p.event_date).replace(/-/g, '.') : (p.year || ''))].filter(Boolean).join(', ')}`
         : p.pub_type === 'thesis'
-        ? `<span class="badge thesis">${esc(DEGREE_LABEL[p.degree] || 'Thesis')}</span> ${[p.venue ? `<em>${esc(p.venue)}</em>` : '', esc(p.year || '')].filter(Boolean).join(', ')}`
-        : `${p.venue ? `<em>${esc(p.venue)}</em>, ` : ''}${esc(p.year || tr('연도 미상', 'n.d.'))}`}${p.doi ? ` · <a href="https://doi.org/${esc(p.doi)}" target="_blank" rel="noopener">DOI</a>` : ''}
+        ? `<span class="badge thesis">${esc(DEGREE_LABEL[p.degree] || 'Thesis')}</span> ${[p.venue ? `<em>${esc(en(p, 'venue'))}</em>` : '', esc(p.year || '')].filter(Boolean).join(', ')}`
+        : `${p.venue ? `<em>${esc(en(p, 'venue'))}</em>, ` : ''}${esc(p.year || tr('연도 미상', 'n.d.'))}`}${p.doi ? ` · <a href="https://doi.org/${esc(p.doi)}" target="_blank" rel="noopener">DOI</a>` : ''}
         ${canEdit ? ` · <button class="link-btn" data-edit-pub="${esc(p.id)}">${tr('수정', 'Edit')}</button>` : ''}
         ${p.hidden ? ` · <span class="badge">${tr('숨김', 'Hidden')}</span>` : ''}</div>
     </li>`;
@@ -582,7 +592,7 @@
     return `<li><a href="${link('/news/')}#g-${esc(g.id)}">
       ${img ? `<img src="${esc(img)}" alt="" loading="lazy">` : ''}
       <span class="news-row-text"><span class="news-meta">${g.pinned ? `<span class="badge pin">${tr('고정', 'Pinned')}</span>` : ''}<span class="muted">${esc(g.date)}</span></span>
-      <strong>${esc(g.title)}</strong></span></a></li>`;
+      <strong>${esc(en(g, 'title'))}</strong></span></a></li>`;
   }
 
   function emptyBox(msg) { return `<p class="empty">${esc(msg)}</p>`; }
@@ -654,6 +664,16 @@
     { key: 'about_research', label: '연구 분야', en: 'Research' },
     { key: 'about_join', label: '함께할 연구원 모집', en: 'Join Us' },
   ];
+  // 연구 분야: "## 제목" 단위로 나눠 네모 카드로
+  function researchCards(body) {
+    const parts = String(body).replace(/\r/g, '').split(/^##\s+/m);
+    const intro = parts.shift().trim();
+    return `${intro ? `<div class="prose">${richText(intro)}</div>` : ''}<div class="grid research-cards">${parts.map((p) => {
+      const [title, ...rest] = p.split('\n');
+      return `<div class="card research-card"><h3>${esc(title.trim())}</h3><div class="prose">${richText(rest.join('\n'))}</div></div>`;
+    }).join('')}</div>`;
+  }
+
   pages.about = async function () {
     const root = $('#app');
     const [rows, membersAll] = await Promise.all([load('site_pages'), load('members')]);
@@ -664,7 +684,7 @@
         <div class="section-head"><h2 class="section-title">${tr('지도교수', 'Principal Investigator')}</h2></div>
         ${profs.map((m) => {
           const photo = imgUrl(m.photo_url);
-          const edu = String(m.education || '').split('\n').map((x) => x.trim()).filter(Boolean);
+          const edu = String(en(m, 'education') || '').split('\n').map((x) => x.trim()).filter(Boolean);
           return `<div class="card pi-card">
             ${photo ? `<img class="pi-photo" src="${esc(photo)}" alt="${esc(m.name)}" loading="lazy">` : ''}
             <div class="pi-body">
@@ -672,7 +692,7 @@
                 ${Auth.admin() ? `<button class="btn btn-sm btn-ghost" data-edit-pi="${esc(m.id)}">수정</button>` : ''}</div>
               ${m.email ? `<div class="small"><a href="mailto:${esc(m.email)}">${esc(m.email)}</a></div>` : ''}
               ${edu.length ? `<h4 class="pi-h">${tr('학력', 'Education')}</h4><ul class="member-edu">${edu.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : (Auth.admin() ? '<p class="muted small">학력이 비어 있습니다. 수정 → 학력 칸에 한 줄에 하나씩 적으세요.</p>' : '')}
-              ${m.bio ? `<h4 class="pi-h">${tr('경력', 'Experience')}</h4><ul class="member-edu">${String(m.bio).split('\n').map((x) => x.trim()).filter(Boolean).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+              ${m.bio ? `<h4 class="pi-h">${tr('경력', 'Experience')}</h4><ul class="member-edu">${String(en(m, 'bio')).split('\n').map((x) => x.trim()).filter(Boolean).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
             </div></div>`;
         }).join('')}</section>` : '';
     let html = notConfiguredNote() + `<div class="page-head"><h1>${tr('연구실 소개', 'About')}</h1></div>`;
@@ -685,7 +705,7 @@
       html += `<section class="section about-section" id="${sec.key}">
         <div class="section-head"><h2 class="section-title">${esc(r.title || sec.label)}</h2>
           ${Auth.admin() ? `<button class="btn btn-sm btn-ghost" data-edit-page="${sec.key}">수정</button>` : ''}</div>
-        <div class="card prose">${r.body ? richText(r.body) : '<p class="muted">아직 내용이 없습니다. 수정 버튼으로 작성하세요.</p>'}</div>
+        ${sec.key === 'about_research' && /^##\s/m.test(r.body || '') ? researchCards(r.body) : `<div class="card prose">${r.body ? richText(r.body) : '<p class="muted">아직 내용이 없습니다. 수정 버튼으로 작성하세요.</p>'}</div>`}
       </section>`;
     });
     html += `<section class="section about-section" id="equipment"><div id="equip-root"><p class="loading">장비 불러오는 중…</p></div></section>`;
@@ -704,8 +724,13 @@
       ];
       openModal(`${sec.label} 수정`, formHTML(fields, r), async (form) => {
         const v = readForm(form, fields);
-        const res = await sb.from('site_pages').upsert({ key: sec.key, title: v.title, body: v.body, title_en: v.title_en || '', body_en: v.body_en || '' }).select().maybeSingle();
+        // 영어 칸을 직접 고쳤으면 '직접 쓴 영어'(tr_hash 비움)로 표시해 자동 번역이 덮어쓰지 않게
+        const manualEn = (v.body_en || '') !== (r.body_en || '');
+        const row = { key: sec.key, title: v.title, body: v.body, title_en: v.title_en || '', body_en: v.body_en || '' };
+        if (manualEn) row.tr_hash = null;
+        const res = await sb.from('site_pages').upsert(row).select().maybeSingle();
         if (res.error) throw res.error;
+        if (!row.body_en || !manualEn) autoTranslate('site_pages', sec.key).then((d) => { if (d && d.updated) pages.about(); });
         toast('저장했습니다. 바로 반영됩니다.', 'ok'); pages.about();
       });
     }));
@@ -758,10 +783,21 @@
       (Auth.approved() ? `<a class="btn btn-primary" href="${link('/my/')}">${tr('내 정보 수정', 'Edit my profile')}</a>` : (sb ? `<a class="btn btn-ghost" href="${link('/login/')}">${tr('구성원 로그인', 'Member login')}</a>` : '')) +
       (Auth.admin() ? `<button class="btn btn-ghost" data-add-member>구성원 추가</button>` : '') +
       `</div></div>`;
-    POSITIONS.forEach((pos) => {
-      const g = members.filter((m) => m.position === pos).sort(sortCur);
-      const isPI = pos === '교수';
-      if (g.length) html += `<section class="section"><h2 class="section-title">${EN ? esc(POSITION_EN[pos] || pos) : `${esc(pos)} <span class="muted">${esc(POSITION_EN[pos] || '')}</span>`}</h2><div class="grid ${isPI ? 'grid-pi' : 'grid-members'}">${g.map(isPI ? wideCard : card).join('')}</div></section>`;
+    // 화면에 보이는 묶음: 박사수료·박사과정·석박사통합과정은 한 칸(박사과정)으로
+    const GROUPS = [
+      { ko: '교수', en: 'Professor', pos: ['교수'] },
+      { ko: '박사후연구원', en: 'Postdoctoral Researchers', pos: ['박사후연구원'] },
+      { ko: '박사수료 · 박사과정', en: 'Ph.D. Candidates & Students', pos: ['박사수료', '박사과정', '석박사통합과정'] },
+      { ko: '석사수료 · 석사과정', en: 'M.S. Candidates & Students', pos: ['석사수료', '석사과정'] },
+      { ko: '연구원', en: 'Researchers', pos: ['연구원'] },
+      { ko: '학부연구생', en: 'Undergraduate Interns', pos: ['학부연구생'] },
+    ];
+    const grouped = new Set(GROUPS.flatMap((x) => x.pos));
+    POSITIONS.filter((pos) => !grouped.has(pos)).forEach((pos) => GROUPS.push({ ko: pos, en: POSITION_EN[pos] || pos, pos: [pos] }));
+    GROUPS.forEach((grp) => {
+      const g = members.filter((m) => grp.pos.includes(m.position)).sort((a, b) => grp.pos.indexOf(a.position) - grp.pos.indexOf(b.position) || sortCur(a, b));
+      const isPI = grp.pos[0] === '교수';
+      if (g.length) html += `<section class="section"><h2 class="section-title">${EN ? esc(grp.en) : `${esc(grp.ko)} <span class="muted">${esc(grp.en)}</span>`}</h2><div class="grid ${isPI ? 'grid-pi' : 'grid-members'}">${g.map(isPI ? wideCard : card).join('')}</div></section>`;
     });
     const others = members.filter((m) => !ALL_POSITIONS.includes(m.position)).sort(sortCur);
     if (others.length) html += `<section class="section"><h2 class="section-title">${tr('기타', 'Others')}</h2><div class="grid grid-members">${others.map(card).join('')}</div></section>`;
@@ -853,6 +889,7 @@
         : await sb.from('publications').insert(row).select().maybeSingle();
       if (res.error) throw res.error;
       if (!res.data) throw new Error('저장되지 않았습니다. 권한을 확인해 주세요.');
+      if (HANGUL.test(res.data.title + res.data.venue)) autoTranslate('publications', res.data.id);
       toast('저장했습니다.', 'ok'); after(res.data);
     }, {
       danger,
@@ -1155,11 +1192,11 @@
       const hasBody = g.description || imgs.length || hasVideo || mine;
       html += `<details class="news-item${g.pinned ? ' pinned' : ''}" id="g-${esc(g.id)}" data-cat="${esc(g.category || '행사')}"${hasBody ? '' : ' data-empty'}>
         <summary>${g.pinned ? `<span class="badge pin">${tr('고정', 'Pinned')}</span>` : ''}
-          <span class="news-title">${esc(g.title)}${imgs.length ? ' <span class="news-ico" title="사진">📷</span>' : ''}${hasVideo ? ' <span class="news-ico" title="영상">▶</span>' : ''}</span>
+          <span class="news-title">${esc(en(g, 'title'))}${imgs.length ? ' <span class="news-ico" title="사진">📷</span>' : ''}${hasVideo ? ' <span class="news-ico" title="영상">▶</span>' : ''}</span>
           <span class="news-date muted">${esc(g.date)}</span></summary>
         <div class="news-body">
         ${mine ? `<div class="news-tools"><button class="link-btn" data-edit-news="${esc(g.id)}">${tr('수정', 'Edit')}</button></div>` : ''}
-        ${g.description ? `<div class="prose-inline">${richText(g.description)}</div>` : ''}
+        ${g.description ? `<div class="prose-inline">${richText(en(g, 'description'))}</div>` : ''}
         ${imgs.length ? `<div class="gallery-grid">${imgs.map((src) => `<a href="${esc(src)}" target="_blank" rel="noopener"><img src="${esc(src)}" alt="${esc(g.title)}" loading="lazy"></a>`).join('')}</div>` : ''}
         ${(g.videos || []).map(imgUrl).filter(Boolean).map((src) => `<video class="news-video" src="${esc(src)}" controls preload="metadata" playsinline></video>`).join('')}
         ${(g.youtube || []).filter(youtubeId).map((u) => `<div class="yt-wrap"><iframe data-src="https://www.youtube-nocookie.com/embed/${esc(youtubeId(u))}${youtubeStart(u) ? '?start=' + youtubeStart(u) : ''}" title="YouTube" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen></iframe></div>`).join('')}
@@ -1218,6 +1255,7 @@
         : await sb.from('gallery').insert(row).select().maybeSingle();
       if (res.error) throw res.error;
       if (!res.data) throw new Error('저장되지 않았습니다. 권한을 확인해 주세요.');
+      autoTranslate('gallery', res.data.id).then((d) => { if (d && d.updated) after(); });
       toast('게시했습니다.', 'ok'); after();
     }, {
       danger, submit: g ? '저장' : '게시',
@@ -1541,10 +1579,25 @@
           <div class="form-actions wide"><span class="spacer"></span><button class="btn btn-primary" type="submit">연락처 저장</button></div>
         </form>
       </section>
+      <section class="section"><h2 class="section-title">영어 자동 번역</h2>
+        <div class="card form-card"><p class="help">글을 저장하면 자동으로 영어 번역이 만들어집니다(EN 화면용). 예전 글이나 번역이 빠진 글을 한꺼번에 번역하려면 누르세요. 이미 번역된 글과 직접 쓴 영어는 건너뜁니다.</p>
+          <button class="btn btn-ghost" data-translate-all>빠진 번역 모두 채우기</button> <span class="small muted" data-translate-status></span></div>
+      </section>
       <section class="section"><h2 class="section-title">숨긴 논문 <span class="count">${hiddenPubs.length}</span></h2>
         ${hiddenPubs.length ? `<ul class="plain-list">${hiddenPubs.map((p) => `<li>${esc(p.title)} <span class="muted small">(${esc(p.year || '')})</span> <button class="btn btn-sm btn-ghost" data-unhide="${p.id}">다시 보이기</button></li>`).join('')}</ul>` : emptyBox('숨긴 논문이 없습니다. 논문 페이지에서 각 논문의 "수정"으로 숨길 수 있습니다.')}
       </section>`;
     const reload = () => pages.admin();
+    const trBtn = $('[data-translate-all]', root);
+    if (trBtn) trBtn.addEventListener('click', async () => {
+      const st = $('[data-translate-status]', root);
+      trBtn.disabled = true; st.textContent = '번역 중… (글이 많으면 1분 정도 걸립니다)';
+      try {
+        const { data, error } = await sb.functions.invoke('translate', { body: { all: true } });
+        if (error) throw error;
+        st.textContent = data && data.error === 'no_key' ? '번역 키가 아직 설정되지 않았습니다 (ADMIN_GUIDE 참고).' : `완료: ${data.updated}건 번역, ${data.skipped}건은 이미 되어 있음`;
+      } catch (e) { st.textContent = '번역 실패: ' + errMsg(e) + ' — 번역 기능 설정을 확인해 주세요.'; }
+      trBtn.disabled = false;
+    });
     $$('[data-acc]', root).forEach((b) => b.addEventListener('click', async () => {
       const act = b.dataset.set; const id = b.dataset.acc;
       const patch = { approve: { status: 'approved' }, reject: { status: 'rejected', is_admin: false }, admin: { is_admin: true }, unadmin: { is_admin: false } }[act];

@@ -1,0 +1,90 @@
+// 자동 번역 (한국어 → 영어). 승인된 구성원이 글을 저장하면 사이트가 이 함수를 부르고,
+// 함수가 DeepL로 번역해 *_en 칸에 저장합니다. 번역 키(DEEPL_API_KEY)는 Supabase 비밀값에만 둡니다.
+import { createClient } from 'npm:@supabase/supabase-js@2';
+
+const ORIGIN = 'https://khu-cbm.github.io';
+const cors = {
+  'Access-Control-Allow-Origin': ORIGIN,
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+const FIELDS: Record<string, [string, string][]> = {
+  gallery: [['title', 'title_en'], ['description', 'description_en']],
+  members: [['education', 'education_en'], ['bio', 'bio_en'], ['current_position', 'current_position_en'], ['thesis', 'thesis_en']],
+  publications: [['title', 'title_en'], ['venue', 'venue_en']],
+  site_pages: [['body', 'body_en']],
+};
+const HANGUL = /[가-힣]/;
+const MAX_CHARS = 150000; // 한 번 호출에 번역할 최대 글자 수
+
+async function sha(s: string) {
+  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
+  return Array.from(new Uint8Array(b)).map((x) => x.toString(16).padStart(2, '0')).join('');
+}
+
+async function deepl(key: string, texts: string[]) {
+  const host = key.endsWith(':fx') ? 'https://api-free.deepl.com' : 'https://api.deepl.com';
+  const r = await fetch(host + '/v2/translate', {
+    method: 'POST',
+    headers: { Authorization: 'DeepL-Auth-Key ' + key, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text: texts, source_lang: 'KO', target_lang: 'EN-US', preserve_formatting: true }),
+  });
+  if (!r.ok) throw new Error('deepl ' + r.status);
+  const d = await r.json();
+  return (d.translations || []).map((t: { text: string }) => t.text);
+}
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
+  const json = (o: unknown, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { ...cors, 'Content-Type': 'application/json' } });
+  try {
+    const key = Deno.env.get('DEEPL_API_KEY');
+    if (!key) return json({ error: 'no_key' }, 503);
+    const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
+    const jwt = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+    const { data: u } = await admin.auth.getUser(jwt);
+    if (!u?.user) return json({ error: 'auth' }, 401);
+    const { data: acc } = await admin.from('accounts').select('status, is_admin').eq('user_id', u.user.id).maybeSingle();
+    if (!acc || acc.status !== 'approved') return json({ error: 'forbidden' }, 403);
+
+    const body = await req.json().catch(() => ({}));
+    const jobs: [string, Record<string, unknown>][] = [];
+    if (body.all) {
+      if (!acc.is_admin) return json({ error: 'forbidden' }, 403);
+      for (const t of Object.keys(FIELDS)) {
+        const { data } = await admin.from(t).select('*');
+        (data || []).forEach((r) => jobs.push([t, r]));
+      }
+    } else {
+      const t = String(body.table || '');
+      if (!FIELDS[t]) return json({ error: 'table' }, 400);
+      const idCol = t === 'site_pages' ? 'key' : 'id';
+      const { data: r } = await admin.from(t).select('*').eq(idCol, String(body.id || '')).maybeSingle();
+      if (r) jobs.push([t, r]);
+    }
+
+    let chars = 0, updated = 0, skipped = 0;
+    for (const [t, r] of jobs) {
+      const idCol = t === 'site_pages' ? 'key' : 'id';
+      if (t === 'site_pages') {
+        if (!String(r.key).startsWith('about_')) continue;
+        if (r.body_en && !r.tr_hash) continue; // 관리자가 직접 쓴 영어는 건드리지 않음
+      }
+      const pairs = FIELDS[t].filter(([s]) => typeof r[s] === 'string' && HANGUL.test(r[s] as string));
+      const src = pairs.map(([s]) => r[s]).join('\u0001');
+      const hash = pairs.length ? await sha(src) : null;
+      if (!pairs.length || r.tr_hash === hash) { skipped++; continue; }
+      if (chars + src.length > MAX_CHARS) break;
+      chars += src.length;
+      const out = await deepl(key, pairs.map(([s]) => r[s] as string));
+      const patch: Record<string, unknown> = { tr_hash: hash };
+      pairs.forEach(([, d], i) => { patch[d] = out[i] || ''; });
+      const { error } = await admin.from(t).update(patch).eq(idCol, r[idCol]);
+      if (error) throw error;
+      updated++;
+    }
+    return json({ updated, skipped, chars });
+  } catch (e) {
+    return json({ error: String((e as Error).message || e) }, 500);
+  }
+});
