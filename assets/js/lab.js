@@ -514,8 +514,9 @@
   function wireDegree(form) {
     const pos = form.elements.position, deg = form.elements.degree, yr = form.elements.grad_year;
     if (!pos || !deg) return;
-    const startPos = pos.value, startDeg = deg.value;
+    const startPos = pos.value, startDeg = deg.value, startYear = yr ? yr.value : '';
     let manual = false;
+    if (yr) yr.addEventListener('change', () => { delete yr.dataset.auto; });
     deg.addEventListener('change', () => { manual = true; });
     const note = document.createElement('p'); note.className = 'help ok-note'; note.hidden = true;
     deg.closest('.field').appendChild(note);
@@ -523,7 +524,9 @@
       if (manual) return;
       const next = autoDegree(startPos, pos.value, startDeg);
       deg.value = next;
-      if (yr && !yr.value && next !== startDeg && ['석사', '박사', '학사'].includes(next)) yr.value = String(new Date().getFullYear());
+      // 졸업 연도: 학위가 새로 생기면 올해로 채우고, 직위를 되돌리면 자동으로 넣은 연도도 되돌림
+      if (yr && next !== startDeg && ['석사', '박사', '학사'].includes(next)) { if (!yr.value || yr.dataset.auto) { yr.value = String(new Date().getFullYear()); yr.dataset.auto = '1'; } }
+      else if (yr && yr.dataset.auto) { yr.value = startYear; delete yr.dataset.auto; }
       note.hidden = next === startDeg;
       note.textContent = next ? `직위에 맞춰 학위를 '${next}'(으)로 채웠습니다. 다르면 바꿔 주세요.` : '';
     });
