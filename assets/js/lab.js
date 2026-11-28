@@ -716,7 +716,17 @@
     const [membersAll, pubsAll] = await Promise.all([load('members'), load('publications')]);
     const members = membersAll.filter((m) => m.visible !== false || Auth.admin());
     const pubsByMember = {};
-    sortPubs(withMemberTheses(pubsAll, membersAll).filter((p) => !p.hidden)).forEach((p) => (p.member_ids || []).forEach((id) => { (pubsByMember[id] = pubsByMember[id] || []).push(p); }));
+    // 학회 발표는 발표자(연구실 구성원 중 저자 순서가 가장 앞선 사람) 카드에만 표시 — 공저자인 교수님 카드에 학생 발표가 쌓이지 않게
+    const norm = (x) => String(x || '').toLowerCase().replace(/[^a-z가-힣]/g, '');
+    const presenterOf = (p) => {
+      const ids = p.member_ids || [];
+      for (const a of String(p.authors || '').split(/\s*,\s*/)) {
+        const m = membersAll.find((x) => ids.includes(x.id) && (norm(x.name_en) === norm(a) || norm(x.name) === norm(a)));
+        if (m) return [m.id];
+      }
+      return ids.slice(0, 1);
+    };
+    sortPubs(withMemberTheses(pubsAll, membersAll).filter((p) => !p.hidden)).forEach((p) => (p.pub_type === 'conference' ? presenterOf(p) : (p.member_ids || [])).forEach((id) => { (pubsByMember[id] = pubsByMember[id] || []).push(p); }));
     const card = (m) => memberCard(m, pubsByMember, false);
     const wideCard = (m) => memberCard(m, pubsByMember, true);
     const sortCur = (a, b) => (a.sort_order || 100) - (b.sort_order || 100) || byKo(a.name, b.name);
