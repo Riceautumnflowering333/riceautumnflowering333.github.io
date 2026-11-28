@@ -38,6 +38,18 @@ def http_get(url, params=None, headers=None, tries=4):
     raise RuntimeError(f"요청 실패: {url}")
 
 
+CONF_WORDS = re.compile(r"conference|proceedings|congress|symposium|meeting|workshop|annual\s+conf|학술대회|학회\s*발표", re.I)
+
+
+def guess_type(raw_type="", venue=""):
+    t = (raw_type or "").lower()
+    if t.startswith("conference") or t in ("proceedings-article", "conference"):
+        return "conference"
+    if t in ("journal-article", "journalarticle", "journal"):
+        return "journal"
+    return "conference" if CONF_WORDS.search(venue or "") else "journal"
+
+
 def clean_title(t):
     t = re.sub(r"<[^>]+>", "", t or "")
     return html.unescape(re.sub(r"\s+", " ", t)).strip()
@@ -77,7 +89,8 @@ def fetch_orcid(orcid):
                 doi = re.sub(r"^https?://(dx\.)?doi\.org/", "", doi, flags=re.I)
                 break
         url = ((s.get("url") or {}).get("value")) or (f"https://doi.org/{doi}" if doi else "")
-        pubs.append({"title": title, "authors": "", "venue": venue, "year": year, "doi": doi, "url": url})
+        pubs.append({"title": title, "authors": "", "venue": venue, "year": year, "doi": doi, "url": url,
+                     "pub_type": guess_type(s.get("type"), venue)})
     return pubs
 
 
@@ -96,7 +109,7 @@ def fetch_s2(author_id):
     pubs, offset = [], 0
     while True:
         data = http_get(f"https://api.semanticscholar.org/graph/v1/author/{author_id}/papers",
-                        params={"fields": "title,year,venue,externalIds,authors,url", "limit": 500, "offset": offset},
+                        params={"fields": "title,year,venue,externalIds,authors,url,publicationTypes", "limit": 500, "offset": offset},
                         headers=s2_headers())
         for p in data.get("data", []):
             title = clean_title(p.get("title"))
@@ -106,7 +119,8 @@ def fetch_s2(author_id):
             pubs.append({"title": title,
                          "authors": fmt_authors([a.get("name") for a in p.get("authors") or []]),
                          "venue": p.get("venue") or "", "year": p.get("year"), "doi": doi,
-                         "url": (f"https://doi.org/{doi}" if doi else p.get("url") or "")})
+                         "url": (f"https://doi.org/{doi}" if doi else p.get("url") or ""),
+                         "pub_type": guess_type("conference" if ("Conference" in (p.get("publicationTypes") or []) and "JournalArticle" not in (p.get("publicationTypes") or [])) else ("journal" if "JournalArticle" in (p.get("publicationTypes") or []) else ""), p.get("venue") or "")})
         if data.get("next") is None:
             break
         offset = data["next"]
@@ -179,8 +193,8 @@ def main():
             if not in_range(p, m):
                 continue
             k = db_key(p.get("doi"), p.get("title"))
-            cur = found.setdefault(k, {"title": "", "authors": "", "venue": "", "year": None, "doi": "", "url": "", "member_ids": []})
-            for f in ("title", "authors", "venue", "year", "doi", "url"):
+            cur = found.setdefault(k, {"title": "", "authors": "", "venue": "", "year": None, "doi": "", "url": "", "member_ids": [], "pub_type": ""})
+            for f in ("title", "authors", "venue", "year", "doi", "url", "pub_type"):
                 if p.get(f) and not cur.get(f):
                     cur[f] = p[f]
             if m["id"] not in cur["member_ids"]:
@@ -195,7 +209,7 @@ def main():
         if ex is None:
             row = {"title": p["title"], "authors": p["authors"] or "", "venue": p["venue"] or "",
                    "year": to_year(p["year"]), "doi": p["doi"] or "", "url": p["url"] or "",
-                   "member_ids": p["member_ids"], "source": "auto"}
+                   "member_ids": p["member_ids"], "source": "auto", "pub_type": p.get("pub_type") or "journal"}
             try:
                 supa.insert("publications", row)
                 added += 1
