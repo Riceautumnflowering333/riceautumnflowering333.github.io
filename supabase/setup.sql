@@ -562,3 +562,34 @@ create trigger gallery_guard before insert or update on public.gallery
 alter table public.publications add column if not exists pub_type text not null default 'journal';
 alter table public.publications drop constraint if exists publications_pub_type_check;
 alter table public.publications add constraint publications_pub_type_check check (pub_type in ('journal', 'conference'));
+-- 005: 소식은 승인된 구성원 누구나 모든 분류(공지 포함)로 작성. 맨 위 고정만 관리자
+create or replace function public.gallery_guard() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() and not public.is_service() then
+    if new.pinned and (tg_op = 'INSERT' or not old.pinned) then
+      raise exception '맨 위 고정은 관리자만 할 수 있습니다.';
+    end if;
+    if tg_op = 'UPDATE' then
+      new.created_by := old.created_by;
+      new.pinned := old.pinned;
+    end if;
+  end if;
+  return new;
+end $$;
+-- 006: 소식에 영상 (직접 업로드한 짧은 영상 + YouTube 링크)
+alter table public.gallery add column if not exists videos text[] not null default '{}';
+alter table public.gallery add column if not exists youtube text[] not null default '{}';
+create or replace function public.all_youtube(arr text[]) returns boolean
+language sql immutable as $$
+  select coalesce(bool_and(u ~ '^https://(www\.)?(youtube\.com/(watch\?v=|shorts/|embed/)|youtu\.be/)[A-Za-z0-9_-]{6,}'), true) from unnest(arr) as u;
+$$;
+alter table public.gallery drop constraint if exists gallery_media_checks;
+alter table public.gallery add constraint gallery_media_checks check (
+  public.all_https(videos) and cardinality(videos) <= 5 and public.all_youtube(youtube) and cardinality(youtube) <= 5);
+
+-- 저장소: 사진 + 영상(mp4/webm/mov), 파일당 최대 50MB (무료 플랜 상한)
+update storage.buckets
+   set file_size_limit = 52428800,
+       allowed_mime_types = array['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/webm', 'video/quicktime']
+ where id = 'media';

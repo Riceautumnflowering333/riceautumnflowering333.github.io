@@ -61,7 +61,7 @@
     if (/same_password|should be different/i.test(m)) return '이전과 다른 비밀번호를 정해 주세요.';
     if (/rate limit/i.test(m)) return '요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.';
     if (/check constraint/i.test(m)) return '입력값을 확인해 주세요. (주소는 https:// 로 시작, 글자 수 제한)';
-    if (/exceeded the maximum allowed size|Payload too large/i.test(m)) return '사진 용량이 너무 큽니다 (최대 5MB).';
+    if (/exceeded the maximum allowed size|Payload too large/i.test(m)) return '파일 용량이 너무 큽니다 (최대 50MB).';
     return m;
   }
 
@@ -178,6 +178,20 @@
     return sb.storage.from('media').getPublicUrl(path).data.publicUrl;
   }
 
+  async function uploadVideo(file) {
+    if (!/^video\/(mp4|webm|quicktime)$/.test(file.type)) throw new Error('영상은 mp4, webm, mov 파일만 올릴 수 있습니다.');
+    if (file.size > 50 * 1024 * 1024) throw new Error(`"${file.name}" 은(는) 50MB가 넘습니다. 긴 영상은 YouTube에 올리고 링크를 넣어 주세요.`);
+    const ext = file.type === 'video/webm' ? 'webm' : file.type === 'video/quicktime' ? 'mov' : 'mp4';
+    const path = `${Auth.uid()}/video-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
+    const { error } = await sb.storage.from('media').upload(path, file, { contentType: file.type, upsert: false });
+    if (error) throw error;
+    return sb.storage.from('media').getPublicUrl(path).data.publicUrl;
+  }
+  function youtubeId(u) {
+    const m = String(u || '').match(/^https:\/\/(?:www\.)?(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/);
+    return m ? m[1] : null;
+  }
+
   // ------------------------------------------------------------------ forms & modal
   function fieldHTML(f, val) {
     const id = 'f-' + f.name;
@@ -201,7 +215,7 @@
           </div>
         </div>`;
     } else if (f.type === 'files') {
-      input = `<input type="file" id="${id}" name="${f.name}" accept="image/*" multiple${req}>`;
+      input = `<input type="file" id="${id}" name="${f.name}" accept="${f.accept || 'image/*'}" multiple${req}>`;
     } else if (f.type === 'members') {
       input = `<div class="check-grid">` + f.options.map((m) =>
         `<label class="check"><input type="checkbox" name="${f.name}" value="${esc(m.id)}"${(val || []).includes(m.id) ? ' checked' : ''}> ${esc(m.name)}</label>`).join('') + `</div>`;
@@ -775,6 +789,8 @@
         <h2>${esc(g.title)}</h2>
         ${g.description ? `<div class="prose-inline">${richText(g.description)}</div>` : ''}
         ${imgs.length ? `<div class="gallery-grid">${imgs.map((src) => `<a href="${esc(src)}" target="_blank" rel="noopener"><img src="${esc(src)}" alt="${esc(g.title)}" loading="lazy"></a>`).join('')}</div>` : ''}
+        ${(g.videos || []).map(imgUrl).filter(Boolean).map((src) => `<video class="news-video" src="${esc(src)}" controls preload="metadata" playsinline></video>`).join('')}
+        ${(g.youtube || []).map(youtubeId).filter(Boolean).map((vid) => `<div class="yt-wrap"><iframe src="https://www.youtube-nocookie.com/embed/${esc(vid)}" title="YouTube" loading="lazy" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen></iframe></div>`).join('')}
       </article>`;
     });
     root.innerHTML = html;
@@ -790,15 +806,17 @@
   };
 
   function newsModal(g, after) {
-    const cats = Auth.admin() ? NEWS_CATEGORIES : NEWS_CATEGORIES.filter((c) => c !== '공지');
+    const cats = NEWS_CATEGORIES;
     const fields = [
       { name: 'category', label: '분류', type: 'select', options: cats, required: true },
       { name: 'date', label: '날짜', type: 'date', required: true },
       { name: 'title', label: '제목', required: true, wide: true, placeholder: '예: 박주호 연구원 논문 Gait & Posture 게재 승인' },
       { name: 'description', label: '내용 (선택)', type: 'textarea', wide: true, rows: 6, help: '빈 줄로 문단을 나눕니다. "- 목록" 형식을 쓸 수 있습니다.' },
       { name: 'photos', label: g && (g.images || []).length ? `사진 추가 (현재 ${(g.images || []).length}장)` : '사진 (선택, 여러 장 가능)', type: 'files', wide: true },
+      { name: 'videos', label: g && (g.videos || []).length ? `영상 추가 (현재 ${(g.videos || []).length}개)` : '영상 파일 (선택, 50MB 이하)', type: 'files', accept: 'video/mp4,video/webm,video/quicktime', wide: true, help: '긴 영상은 YouTube에 올리고 아래에 링크를 넣는 것을 권장합니다 (저장 공간 절약).' },
+      { name: 'youtube', label: 'YouTube 링크 (선택, 한 줄에 하나)', type: 'textarea', rows: 2, wide: true, placeholder: 'https://youtu.be/...' },
     ];
-    const vals = g || { category: '논문', date: new Date().toISOString().slice(0, 10) };
+    const vals = g ? Object.assign({}, g, { youtube: (g.youtube || []).join('\n') }) : { category: '논문', date: new Date().toISOString().slice(0, 10) };
     const danger = g ? {
       label: '삭제', confirm: '이 소식을 삭제할까요?',
       action: async () => { const r = await sb.from('gallery').delete().eq('id', g.id); if (r.error) throw r.error; toast('삭제했습니다.'); after(); },
@@ -806,13 +824,22 @@
     openModal(g ? '소식 수정' : '소식 올리기', formHTML(fields, vals), async (form) => {
       const v = readForm(form, fields);
       const btn = $('button[type=submit]', form);
+      const yt = v.youtube.split(/\s+/).map((x) => x.trim()).filter(Boolean);
+      const badYt = yt.filter((u) => !youtubeId(u));
+      if (badYt.length) throw new Error('YouTube 링크 형식이 아닙니다: ' + badYt[0]);
+      v.videos.forEach((f) => { if (f.size > 50 * 1024 * 1024) throw new Error(`"${f.name}" 은(는) 50MB가 넘습니다. YouTube 링크를 이용해 주세요.`); });
       let images = g ? (g.images || []).slice() : [];
-      if (form.elements.clear_images && form.elements.clear_images.checked) images = [];
+      let videos = g ? (g.videos || []).slice() : [];
+      if (form.elements.clear_images && form.elements.clear_images.checked) { images = []; videos = []; }
       for (let i = 0; i < v.photos.length; i++) {
         btn.textContent = `사진 업로드 ${i + 1}/${v.photos.length}`;
         images.push(await uploadImage(v.photos[i], 'news', { max: 1600 }));
       }
-      const row = { category: v.category, date: v.date, title: v.title, description: v.description, images };
+      for (let i = 0; i < v.videos.length; i++) {
+        btn.textContent = `영상 업로드 ${i + 1}/${v.videos.length} (시간이 걸릴 수 있어요)`;
+        videos.push(await uploadVideo(v.videos[i]));
+      }
+      const row = { category: v.category, date: v.date, title: v.title, description: v.description, images, videos, youtube: yt };
       if (Auth.admin()) row.pinned = !!(form.elements.pinned && form.elements.pinned.checked);
       const res = g ? await sb.from('gallery').update(row).eq('id', g.id).select().maybeSingle()
         : await sb.from('gallery').insert(row).select().maybeSingle();
@@ -824,7 +851,7 @@
       onOpen(form) {
         const extra = document.createElement('div');
         extra.className = 'field wide';
-        extra.innerHTML = (g && (g.images || []).length ? `<label class="check"><input type="checkbox" name="clear_images"> 기존 사진 모두 지우기</label>` : '') +
+        extra.innerHTML = (g && ((g.images || []).length || (g.videos || []).length) ? `<label class="check"><input type="checkbox" name="clear_images"> 기존 사진·영상 모두 지우기</label>` : '') +
           (Auth.admin() ? `<label class="check"><input type="checkbox" name="pinned"${g && g.pinned ? ' checked' : ''}> 맨 위에 고정 (공지 등)</label>` : '');
         if (extra.innerHTML) form.querySelector('.form-error').before(extra);
       },
