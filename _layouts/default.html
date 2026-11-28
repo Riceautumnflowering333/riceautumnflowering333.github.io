@@ -48,11 +48,11 @@
         {% if site.logo and site.logo != "" %}<img class="footer-logo" src="{{ site.logo | relative_url }}" alt="" data-hide-on-error>{% endif %}
         <div>
           <strong>{{ site.title }}</strong> · {{ site.university }}<br>
-          {{ site.contact.address }}
+          <span data-contact="address">{{ site.contact.address }}</span>
         </div>
       </div>
       <div class="footer-right">
-        {% if site.contact.email != "" %}<a href="mailto:{{ site.contact.email }}">{{ site.contact.email }}</a>{% endif %}
+        <a data-contact="email" href="mailto:{{ site.contact.email }}">{{ site.contact.email }}</a>
       </div>
     </div>
   </footer>

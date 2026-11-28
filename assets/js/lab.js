@@ -1063,6 +1063,13 @@
       load('members'), load('publications'),
     ]);
     const accounts = accRes.data || [];
+    const pageRows = await load('site_pages');
+    const pv = (k, fb) => { const r = pageRows.find((x) => x.key === k); return r ? r.body : fb; };
+    const contact = {
+      email: pv('contact_email', ($('[data-contact="email"]') || {}).textContent || ''),
+      phone: pv('contact_phone', ($('[data-contact="phone"]') || {}).textContent || ''),
+      address: pv('contact_address', ($('[data-contact="address"]') || {}).textContent || ''),
+    };
     const pending = accounts.filter((a) => a.status === 'pending');
     const others = accounts.filter((a) => a.status !== 'pending');
     const memberOf = (uid) => members.find((m) => m.user_id === uid);
@@ -1100,6 +1107,15 @@
           <td><label class="switch"><input type="checkbox" data-visible="${m.id}"${m.visible !== false ? ' checked' : ''}><span></span></label></td>
           <td class="actions"><button class="btn btn-sm btn-ghost" data-edit-member="${m.id}">수정</button></td></tr>`; }).join('')}
         </tbody></table></div>
+      </section>
+      <section class="section"><h2 class="section-title">연구실 연락처</h2>
+        <p class="hint">홈 화면과 맨 아래에 표시되는 연락처입니다. 저장하면 바로 바뀝니다.</p>
+        <form id="contact-form" class="card form-card form-grid">
+          ${fieldHTML({ name: 'contact_email', label: '대표 이메일', type: 'email' }, contact.email || '')}
+          ${fieldHTML({ name: 'contact_phone', label: '전화 (선택)' }, contact.phone || '')}
+          ${fieldHTML({ name: 'contact_address', label: '주소', wide: true }, contact.address || '')}
+          <div class="form-actions wide"><span class="spacer"></span><button class="btn btn-primary" type="submit">연락처 저장</button></div>
+        </form>
       </section>
       <section class="section"><h2 class="section-title">숨긴 논문 <span class="count">${hiddenPubs.length}</span></h2>
         ${hiddenPubs.length ? `<ul class="plain-list">${hiddenPubs.map((p) => `<li>${esc(p.title)} <span class="muted small">(${esc(p.year || '')})</span> <button class="btn btn-sm btn-ghost" data-unhide="${p.id}">다시 보이기</button></li>`).join('')}</ul>` : emptyBox('숨긴 논문이 없습니다. 논문 페이지에서 각 논문의 "수정"으로 숨길 수 있습니다.')}
@@ -1151,6 +1167,20 @@
       showTempPassword(email, data);
     }));
     $('[data-add-member]', root).addEventListener('click', () => editMemberModal(null, true, reload));
+    $('#contact-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const f = e.target;
+      const email = f.contact_email.value.trim();
+      if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return toast('이메일 형식이 올바르지 않습니다.', 'err');
+      const rows = [
+        { key: 'contact_email', title: '대표 이메일', body: email },
+        { key: 'contact_phone', title: '전화', body: f.contact_phone.value.trim() },
+        { key: 'contact_address', title: '주소', body: f.contact_address.value.trim() },
+      ];
+      const r = await sb.from('site_pages').upsert(rows);
+      if (r.error) return toast(errMsg(r.error), 'err');
+      toast('연락처를 저장했습니다.', 'ok'); applyContact();
+    });
     $$('[data-unhide]', root).forEach((b) => b.addEventListener('click', async () => {
       const r = await sb.from('publications').update({ hidden: false }).eq('id', b.dataset.unhide);
       if (r.error) toast(errMsg(r.error), 'err'); else { toast('다시 보이게 했습니다.'); reload(); }
@@ -1158,7 +1188,24 @@
   };
 
   // ------------------------------------------------------------------ boot
+  // 연락처: 관리자 페이지에서 저장한 값이 있으면 그것으로 표시
+  async function applyContact() {
+    const rows = await load('site_pages');
+    const get = (k) => { const r = rows.find((x) => x.key === k); return r ? r.body.trim() : null; };
+    const vals = { email: get('contact_email'), address: get('contact_address'), phone: get('contact_phone') };
+    Object.entries(vals).forEach(([k, v]) => {
+      if (v === null) return;
+      $$(`[data-contact="${k}"]`).forEach((el) => {
+        el.textContent = v;
+        if (k === 'email' && el.tagName === 'A') el.href = 'mailto:' + v;
+      });
+      $$(`[data-contact-row="${k}"]`).forEach((row) => { row.hidden = !v; });
+    });
+    return vals;
+  }
+
   document.addEventListener('DOMContentLoaded', async () => {
+    applyContact().catch(() => {});
     $$('img[data-hide-on-error]').forEach((img) => {
       const hide = () => img.remove();
       if (img.complete && img.naturalWidth === 0) hide(); else img.addEventListener('error', hide);

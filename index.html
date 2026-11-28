@@ -29,10 +29,9 @@ page_id: home
 
 <section class="section">
   <h2 class="section-title">연락처</h2>
-  <div class="card contact">
-    <p><span class="label">주소</span>{{ site.contact.address }}</p>
-    {% if site.contact.email != "" %}<p><span class="label">이메일</span><a href="mailto:{{ site.contact.email }}">{{ site.contact.email }}</a></p>{% endif %}
-    {% if site.contact.phone != "" %}<p><span class="label">전화</span>{{ site.contact.phone }}</p>{% endif %}
-    {% if site.contact.map_url != "" %}<p><a href="{{ site.contact.map_url }}" target="_blank" rel="noopener">지도 보기 →</a></p>{% endif %}
+  <div class="card contact" id="home-contact">
+    <p><span class="label">주소</span><span data-contact="address">{{ site.contact.address }}</span></p>
+    <p><span class="label">이메일</span><a data-contact="email" href="mailto:{{ site.contact.email }}">{{ site.contact.email }}</a></p>
+    <p data-contact-row="phone"{% if site.contact.phone == "" %} hidden{% endif %}><span class="label">전화</span><span data-contact="phone">{{ site.contact.phone }}</span></p>
   </div>
 </section>
