@@ -728,7 +728,7 @@
       <p class="hint">구성원의 ORCID·Semantic Scholar로 매주 자동 수집되며, 빠진 논문은 구성원이 직접 등록할 수 있습니다.</p>
       <div class="filter-bar" id="filter-bar"><button class="chip active" data-filter="">전체</button>` +
       chipsFor.map((m) => `<button class="chip" data-filter="${esc(m.slug)}">${esc(m.name)}</button>`).join('') +
-      `<button class="chip" data-filter="__alumni">졸업생</button></div>`;
+      (members.some((m) => m.position === '졸업생' && m.visible !== false) ? `<button class="chip" data-filter="__alumni">졸업생</button>` : '') + `</div>`;
     if (!pubs.length) html += emptyBox('아직 등록된 논문이 없습니다.');
     const years = [];
     pubs.forEach((p) => { const y = p.year || '연도 미상'; if (!years.includes(y)) years.push(y); });
