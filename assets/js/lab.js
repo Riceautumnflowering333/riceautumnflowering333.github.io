@@ -134,8 +134,13 @@
       el.innerHTML = `<span class="muted small">승인 대기</span><a href="#" data-logout>로그아웃</a>`;
     } else {
       el.innerHTML = `<a href="${link('/my/')}">내 정보</a>` +
-        (Auth.admin() ? `<a href="${link('/admin/')}">관리자</a>` : '') +
+        (Auth.admin() ? `<a href="${link('/admin/')}">관리자<span class="nav-badge" data-pending hidden></span></a>` : '') +
         `<a href="#" data-logout>로그아웃</a>`;
+      if (Auth.admin()) {
+        sb.from('accounts').select('user_id', { count: 'exact', head: true }).eq('status', 'pending').then(({ count }) => {
+          const b = $('[data-pending]', el); if (b && count) { b.textContent = count; b.hidden = false; b.title = `가입 승인 대기 ${count}명`; }
+        });
+      }
     }
     $$('[data-logout]', el).forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); logout(); }));
   }
@@ -340,6 +345,7 @@
     ['name', 'name_en', 'position', 'email', 'research', 'education', 'bio', 'degree', 'grad_year', 'thesis', 'current_position'].forEach((k) => {
       if (k in v) out[k] = v[k];
     });
+    if (out.name_en) out.name_en = capWords(out.name_en);
     if (v.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.email)) throw new Error('이메일 형식이 올바르지 않습니다.');
     if (v.grad_year && !/^(19|20)\d{2}$/.test(v.grad_year)) throw new Error('졸업 연도는 2026처럼 숫자 4자리로 적어 주세요.');
     let orcid = (v.orcid || '').replace(/^https?:\/\/orcid\.org\//i, '').trim();
@@ -374,6 +380,7 @@
 
   // ORCID / Semantic Scholar 찾기: 영문 이름으로 검색해서 고르면 칸이 채워짐
   function attachIdFinders(form) {
+    autoCap(form.elements.name_en);
     const add = (fieldName, label, search) => {
       const inp = form.elements[fieldName];
       if (!inp) return;
@@ -501,9 +508,15 @@
     </li>`;
   }
 
+  // 영문 이름: 단어 첫 글자를 대문자로 (jooho park → Jooho Park, jae-min → Jae-min)
+  const capWords = (x) => String(x || '').trim().replace(/\s+/g, ' ').replace(/(^|\s)([a-z])/g, (_, a, b) => a + b.toUpperCase());
+  // 가입 폼의 이름·성: 띄어쓰기 없이 붙이고 첫 글자만 대문자 (gil dong → Gildong, GIldong → Gildong)
+  const oneWord = (x) => { const t = String(x || '').replace(/\s+/g, ''); return t ? t[0].toUpperCase() + t.slice(1).toLowerCase() : ''; };
+  function autoCap(input, fn) { if (input) input.addEventListener('blur', () => { input.value = (fn || capWords)(input.value); }); }
+
   const PUB_TYPES = { journal: 'Journal', conference: 'Conference', thesis: 'Thesis' };
   const TYPE_KEY = { Journal: 'journal', Conference: 'conference', Thesis: 'thesis' };
-  const TAB_LABEL = { journal: 'Journal Articles', conference: 'Conference Presentations', thesis: 'Theses' };
+  const TAB_LABEL = { journal: 'Journal', conference: 'Conference', thesis: 'Thesis' };
   const PRES_EN = { 구두: 'Oral', 포스터: 'Poster', 초청: 'Invited', 기타: 'Other' };
   const presLabel = (x) => PRES_EN[x] || x || '';
   const DEGREE_LABEL = { master: "Master's Thesis", doctoral: 'Doctoral Dissertation' };
@@ -789,7 +802,7 @@
         const addExternal = () => {
           const inp = $('[data-author-input]', box); const v = inp.value.trim();
           if (!v) return;
-          v.split(/\s*[,;]\s*/).filter(Boolean).forEach((n) => { const m = findMember(n); form._authors.push({ name: m && m.name_en ? m.name_en : n, member: m ? m.id : null }); });
+          v.split(/\s*[,;]\s*/).map(capWords).filter(Boolean).forEach((n) => { const m = findMember(n); form._authors.push({ name: m && m.name_en ? m.name_en : n, member: m ? m.id : null }); });
           inp.value = ''; render(); inp.focus();
         };
         $('[data-author-add]', box).addEventListener('click', addExternal);
@@ -1078,8 +1091,13 @@
         <button class="btn btn-primary wide" type="submit">로그인</button>
       </form>
       <form data-pane="signup" class="form-grid single" hidden>
-        <p class="help">연구실 구성원만 가입할 수 있습니다. 가입 후 메일 인증과 관리자 승인을 거치면 사용할 수 있습니다.</p>
-        ${fieldHTML({ name: 'name', label: '이름', required: true })}
+        <p class="help">연구실 구성원만 가입할 수 있습니다. 관리자가 승인하면 바로 사용할 수 있습니다.</p>
+        ${fieldHTML({ name: 'name', label: '이름 (한글)', placeholder: '홍길동', required: true })}
+        <div class="name-en-row">
+          ${fieldHTML({ name: 'first_en', label: '영문 이름 (First)', placeholder: 'Gildong', required: true })}
+          ${fieldHTML({ name: 'last_en', label: '영문 성 (Last)', placeholder: 'Hong', required: true })}
+        </div>
+        <p class="help">논문 저자 이름으로 쓰입니다. 이름은 띄어 쓰지 않고 붙여 적습니다(Gildong). 첫 글자는 자동으로 대문자가 됩니다.</p>
         ${fieldHTML({ name: 'position', label: '직위', type: 'select', options: ALL_POSITIONS, required: true }, '석사과정')}
         ${fieldHTML({ name: 'email', label: '이메일 (아이디로 사용)', type: 'email', required: true })}
         ${fieldHTML({ name: 'password', label: '비밀번호 (8자 이상)', type: 'password', required: true })}
@@ -1093,6 +1111,7 @@
         <div class="form-error" hidden></div>
         <button class="btn btn-primary wide" type="submit">재설정 메일 보내기</button>
       </form></div>`;
+    autoCap($('[name=first_en]', root), oneWord); autoCap($('[name=last_en]', root), oneWord);
     const tabs = $$('.tab', root);
     const show = (t) => { tabs.forEach((b) => b.classList.toggle('active', b.dataset.tab === t)); $$('[data-pane]', root).forEach((p) => { p.hidden = p.dataset.pane !== t; }); };
     tabs.forEach((b) => b.addEventListener('click', () => show(b.dataset.tab)));
@@ -1116,17 +1135,22 @@
     handle('signup', async (f) => {
       if (f.password.value.length < 8) throw new Error('비밀번호는 8자 이상이어야 합니다.');
       if (f.password.value !== f.password2.value) throw new Error('비밀번호가 서로 다릅니다.');
+      const first = oneWord(f.first_en.value), last = oneWord(f.last_en.value);
+      if (!/^[A-Za-z][A-Za-z .'-]*$/.test(first) || !/^[A-Za-z][A-Za-z .'-]*$/.test(last)) throw new Error('영문 이름과 성은 영어 알파벳으로 적어 주세요.');
+      f.first_en.value = first; f.last_en.value = last;
       const { data, error } = await sb.auth.signUp({
         email: f.email.value.trim(), password: f.password.value,
-        options: { data: { name: f.name.value.trim(), position: f.position.value }, emailRedirectTo: redirect },
+        options: { data: { name: f.name.value.trim(), name_en: `${first} ${last}`, position: f.position.value }, emailRedirectTo: redirect },
       });
       if (error) throw error;
       if (data && data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
         throw new Error('이미 가입된 이메일입니다. 로그인하거나 비밀번호 찾기를 이용하세요.');
       }
+      const mailSent = !(data && data.session);
+      if (!mailSent) await refreshAuth();
       root.innerHTML = `<div class="auth-box card"><h1>가입 신청 완료</h1>
-        <p><strong>${esc(f.email.value.trim())}</strong> 로 인증 메일을 보냈습니다.</p>
-        <ol class="steps"><li>메일의 링크를 눌러 인증합니다. (스팸함도 확인)</li><li>관리자가 승인하면 로그인할 수 있습니다.</li></ol>
+        <p><strong>${esc(f.email.value.trim())}</strong> 로 가입 신청했습니다.</p>
+        <ol class="steps">${mailSent ? '<li>메일의 링크를 눌러 인증합니다. (스팸함도 확인)</li>' : ''}<li>관리자가 승인하면 이 이메일과 비밀번호로 로그인해 사용할 수 있습니다.</li></ol>
         <a class="btn btn-ghost" href="${link('/')}">홈으로</a></div>`;
     });
     handle('forgot', async (f) => {
@@ -1150,7 +1174,7 @@
     root.innerHTML = `<div class="page-head"><h1>내 정보</h1><div class="page-actions">
         ${m ? `<a class="btn btn-ghost" href="${link('/members/')}#${esc(m.slug)}">내 카드 보기</a>` : ''}</div></div>
       <p class="hint">${esc(Auth.session.user.email)} · ${Auth.admin() ? '관리자' : '구성원'} 계정 · 저장하면 홈페이지에 바로 반영됩니다.</p>
-      <form id="my-form" class="card form-card form-grid">${formHTML(fields, m || { name: Auth.account.display_name, position: Auth.account.requested_position || '석사과정', email: Auth.session.user.email })}
+      <form id="my-form" class="card form-card form-grid">${formHTML(fields, m || { name: Auth.account.display_name, name_en: Auth.account.name_en || '', position: Auth.account.requested_position || '석사과정', email: Auth.session.user.email })}
         <div class="form-error" hidden></div>
         <div class="form-actions wide"><span class="spacer"></span><button class="btn btn-primary" type="submit">저장</button></div>
       </form>
@@ -1219,7 +1243,7 @@
     const memberOf = (uid) => members.find((m) => m.user_id === uid);
     const hiddenPubs = pubs.filter((p) => p.hidden);
     const row = (a) => `<tr>
-        <td><strong>${esc(a.display_name || '-')}</strong><br><span class="small">아이디: ${esc(a.email)}</span></td>
+        <td><strong>${esc(a.display_name || '-')}</strong>${a.name_en ? ` <span class="muted small">${esc(a.name_en)}</span>` : ''}<br><span class="small">아이디: ${esc(a.email)}</span></td>
         <td>${esc(a.requested_position || '')}</td>
         <td><span class="badge ${a.status}">${{ pending: '대기', approved: '승인', rejected: '거절' }[a.status]}</span>${a.is_admin ? ' <span class="badge admin">관리자</span>' : ''}</td>
         <td class="small muted">${esc(String(a.created_at).slice(0, 10))}</td>
