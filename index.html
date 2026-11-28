@@ -10,11 +10,9 @@ page_id: home
 
 <section class="section">
   <div class="section-head"><h2 class="section-title">연구 분야</h2><a class="more" href="{{ '/about/' | relative_url }}#about_research">자세히 →</a></div>
-  <div class="grid grid-areas">
-    {% for area in site.research_areas %}
-    <div class="card area"><h3>{{ area.title }}</h3><p>{{ area.desc }}</p></div>
-    {% endfor %}
-  </div>
+  <a class="areas-banner" href="{{ '/about/' | relative_url }}#about_research">
+    <img src="{{ '/assets/img/research-areas.webp' | relative_url }}" srcset="{{ '/assets/img/research-areas-sm.webp' | relative_url }} 1086w, {{ '/assets/img/research-areas.webp' | relative_url }} 2172w" sizes="(max-width: 1100px) 100vw, 1100px" width="2172" height="724" alt="연구 분야: 임상운동역학, 보행 분석, 머신러닝·딥러닝" loading="eager">
+  </a>
 </section>
 
 <section class="section">

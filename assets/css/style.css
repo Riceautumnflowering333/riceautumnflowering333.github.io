@@ -400,3 +400,6 @@ details.news-item[data-empty] > summary { cursor: default; }
 .member-wide .member-career { margin-top: 6px; }
 .member-wide .member-career li { font-size: .8rem; }
 .lib-preview { grid-column: 1 / -1; max-height: 220px; overflow: auto; } .lib-preview li { margin: 3px 0; }
+/* 첫 페이지 연구 분야 배너 */
+.areas-banner { display: block; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); }
+.areas-banner img { display: block; width: 100%; height: auto; }
