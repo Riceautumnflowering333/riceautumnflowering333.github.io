@@ -474,7 +474,7 @@
     if (m.email) links.push(`<a href="mailto:${esc(m.email)}">${esc(m.email)}</a>`);
     if (safeUrl(m.homepage)) links.push(`<a href="${esc(safeUrl(m.homepage))}" target="_blank" rel="noopener">홈페이지</a>`);
     const editable = Auth.admin() || (Auth.approved() && m.user_id === Auth.uid());
-    const n = wide ? 6 : 3;
+    const n = wide ? 5 : 3;
     const kind = (p) => (p.pub_type === 'conference' ? (presLabel(p.presentation) || 'Conference') : PUB_TYPES[typeOf(p)]);
     const pubsHTML = !myPubs.length ? `<div class="member-pubs"><div class="member-pubs-head">최근 연구 실적</div><p class="muted small">아직 등록된 실적이 없습니다.</p></div>` : `<div class="member-pubs">
         <div class="member-pubs-head">최근 연구 실적 <span class="count">${myPubs.length}</span></div>
@@ -491,7 +491,7 @@
       <div class="member-body"><div class="member-info">
         <h3>${esc(m.name)}${m.name_en ? ` <span class="name-en">${esc(m.name_en)}</span>` : ''}</h3>
         ${m.education ? `<ul class="member-edu">${m.education.split('\n').map((x) => x.trim()).filter(Boolean).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
-        ${m.bio ? `<p class="member-bio">${nl2br(m.bio)}</p>` : ''}
+        ${m.bio ? (wide ? `<ul class="member-edu member-career">${String(m.bio).split('\n').map((x) => x.trim()).filter(Boolean).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : `<p class="member-bio">${nl2br(m.bio)}</p>`) : ''}
         <div class="member-links">${links.join('')}</div>
         ${wide ? '' : pubsHTML}
         ${editable ? `<div class="card-actions"><button class="link-btn" data-edit-member="${esc(m.id)}">정보 수정</button><button class="link-btn" data-add-pub-for="${esc(m.id)}">+ 논문</button><button class="link-btn" data-add-conf-for="${esc(m.id)}">+ 학회 발표</button></div>` : ''}
