@@ -222,7 +222,7 @@
     } else {
       input = `<input type="${f.type || 'text'}" id="${id}" name="${f.name}" value="${esc(val)}"${ph}${req}>`;
     }
-    return `<div class="field${f.wide ? ' wide' : ''}"><label for="${id}">${esc(f.label)}${f.required ? ' *' : ''}</label>${input}${help}</div>`;
+    return `<div class="field${f.wide ? ' wide' : ''}${f.confOnly ? ' conf-only' : ''}"><label for="${id}">${esc(f.label)}${f.required ? ' *' : ''}</label>${input}${help}</div>`;
   }
 
   function formHTML(fields, values) {
@@ -429,7 +429,7 @@
   }
 
   // ------------------------------------------------------------------ pieces
-  function memberCard(m, pubsByMember) {
+  function memberCard(m, pubsByMember, wide) {
     const myPubs = (pubsByMember && pubsByMember[m.id]) || [];
     const links = [];
     if (m.email) links.push(`<a href="mailto:${esc(m.email)}">${esc(m.email)}</a>`);
@@ -437,23 +437,23 @@
     const editable = Auth.admin() || (Auth.approved() && m.user_id === Auth.uid());
     const pubsHTML = myPubs.length ? `<div class="member-pubs">
         <div class="member-pubs-head">관련 논문 <span class="count">${myPubs.length}</span></div>
-        <ul>${myPubs.slice(0, 3).map((p) => {
+        <ul>${myPubs.slice(0, wide ? 6 : 3).map((p) => {
           const u = safeUrl(p.url) || (p.doi ? 'https://doi.org/' + p.doi : '');
           const t = esc(p.title) + (p.year ? ` <span class="muted">(${esc(p.year)})</span>` : '');
           return `<li>${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${t}</a>` : t}</li>`;
         }).join('')}</ul>
-        <a class="more small" href="${link('/publications/')}?member=${esc(m.slug)}">${myPubs.length > 3 ? `전체 ${myPubs.length}편 보기 →` : '논문 페이지에서 보기 →'}</a>
+        <a class="more small" href="${link('/publications/')}?member=${esc(m.slug)}">${myPubs.length > (wide ? 6 : 3) ? `전체 ${myPubs.length}편 보기 →` : '논문 페이지에서 보기 →'}</a>
       </div>` : '';
-    return `<article class="card member${m.visible === false ? ' is-hidden' : ''}" id="${esc(m.slug)}">
+    return `<article class="card member${wide ? ' member-wide' : ''}${m.visible === false ? ' is-hidden' : ''}" id="${esc(m.slug)}">
       <div class="member-photo"><img src="${esc(imgUrl(m.photo_url) || PLACEHOLDER)}" alt="${esc(m.name)}" loading="lazy"></div>
-      <div class="member-body">
+      <div class="member-body"><div class="member-info">
         <h3>${esc(m.name)}${m.name_en ? ` <span class="name-en">${esc(m.name_en)}</span>` : ''}</h3>
         ${m.education ? `<ul class="member-edu">${m.education.split('\n').map((x) => x.trim()).filter(Boolean).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
         ${m.bio ? `<p class="member-bio">${nl2br(m.bio)}</p>` : ''}
         <div class="member-links">${links.join('')}</div>
-        ${pubsHTML}
-        ${editable ? `<button class="link-btn" data-edit-member="${esc(m.id)}">수정</button>` : ''}
-      </div>
+        ${wide ? '' : pubsHTML}
+        ${editable ? `<div class="card-actions"><button class="link-btn" data-edit-member="${esc(m.id)}">정보 수정</button><button class="link-btn" data-add-pub-for="${esc(m.id)}">+ 논문</button><button class="link-btn" data-add-conf-for="${esc(m.id)}">+ 학회 발표</button></div>` : ''}
+      </div>${wide ? pubsHTML : ''}</div>
     </article>`;
   }
 
@@ -481,14 +481,16 @@
     return `<li class="pub${p.hidden ? ' is-hidden' : ''}" data-members="${esc(slugs.join(' '))}">
       <div class="pub-title">${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(p.title)}</a>` : esc(p.title)}</div>
       ${p.authors ? `<div class="pub-authors">${esc(p.authors)}</div>` : ''}
-      <div class="pub-venue">${p.pub_type === 'conference' ? '<span class="badge conf">학회</span> ' : ''}${p.venue ? `<em>${esc(p.venue)}</em>, ` : ''}${esc(p.year || '연도 미상')}${p.doi ? ` · <a href="https://doi.org/${esc(p.doi)}" target="_blank" rel="noopener">DOI</a>` : ''}
+      <div class="pub-venue">${p.pub_type === 'conference'
+        ? `${p.presentation ? `<span class="badge conf">${esc(p.presentation)}</span> ` : '<span class="badge conf">학회</span> '}${[p.venue ? `<em>${esc(p.venue)}</em>` : '', esc(p.location || ''), esc(p.event_date ? String(p.event_date).replace(/-/g, '.') : (p.year || ''))].filter(Boolean).join(', ')}`
+        : `${p.venue ? `<em>${esc(p.venue)}</em>, ` : ''}${esc(p.year || '연도 미상')}`}${p.doi ? ` · <a href="https://doi.org/${esc(p.doi)}" target="_blank" rel="noopener">DOI</a>` : ''}
         ${canEdit ? ` · <button class="link-btn" data-edit-pub="${esc(p.id)}">수정</button>` : ''}
         ${p.hidden ? ' · <span class="badge">숨김</span>' : ''}</div>
     </li>`;
   }
 
   function sortPubs(pubs) {
-    return pubs.slice().sort((a, b) => (b.year || 0) - (a.year || 0) || byKo(a.title, b.title));
+    return pubs.slice().sort((a, b) => (b.year || 0) - (a.year || 0) || String(b.event_date || '').localeCompare(String(a.event_date || '')) || byKo(a.title, b.title));
   }
 
   function sortNews(items) {
@@ -623,7 +625,8 @@
     const members = membersAll.filter((m) => m.visible !== false || Auth.admin());
     const pubsByMember = {};
     sortPubs(pubsAll.filter((p) => !p.hidden)).forEach((p) => (p.member_ids || []).forEach((id) => { (pubsByMember[id] = pubsByMember[id] || []).push(p); }));
-    const card = (m) => memberCard(m, pubsByMember);
+    const card = (m) => memberCard(m, pubsByMember, false);
+    const wideCard = (m) => memberCard(m, pubsByMember, true);
     const sortCur = (a, b) => (a.sort_order || 100) - (b.sort_order || 100) || byKo(a.name, b.name);
     let html = notConfiguredNote();
     html += `<div class="page-head"><h1>구성원</h1><div class="page-actions">` +
@@ -632,7 +635,8 @@
       `</div></div>`;
     POSITIONS.forEach((pos) => {
       const g = members.filter((m) => m.position === pos).sort(sortCur);
-      if (g.length) html += `<section class="section"><h2 class="section-title">${esc(pos)} <span class="muted">${esc(POSITION_EN[pos] || '')}</span></h2><div class="grid grid-members">${g.map(card).join('')}</div></section>`;
+      const isPI = pos === '교수';
+      if (g.length) html += `<section class="section"><h2 class="section-title">${esc(pos)} <span class="muted">${esc(POSITION_EN[pos] || '')}</span></h2><div class="grid ${isPI ? 'grid-pi' : 'grid-members'}">${g.map(isPI ? wideCard : card).join('')}</div></section>`;
     });
     const others = members.filter((m) => !ALL_POSITIONS.includes(m.position)).sort(sortCur);
     if (others.length) html += `<section class="section"><h2 class="section-title">기타</h2><div class="grid grid-members">${others.map(card).join('')}</div></section>`;
@@ -657,6 +661,8 @@
     }));
     const add = $('[data-add-member]', root);
     if (add) add.addEventListener('click', () => editMemberModal(null, true, reload));
+    $$('[data-add-pub-for]', root).forEach((b) => b.addEventListener('click', () => pubModal(null, membersAll, reload, { member_ids: [b.dataset.addPubFor] })));
+    $$('[data-add-conf-for]', root).forEach((b) => b.addEventListener('click', () => pubModal(null, membersAll, reload, { pub_type: '학회 발표', member_ids: [b.dataset.addConfFor] })));
   };
 
   // 논문 -------------------------------------------------------------
@@ -678,7 +684,7 @@
     };
   }
 
-  function pubModal(pub, members, after) {
+  function pubModal(pub, members, after, preset) {
     const current = members.filter((m) => m.visible !== false).sort(rankSort);
     const fields = [
       { name: 'doi', label: 'DOI', placeholder: '10.xxxx/xxxxx 또는 https://doi.org/…', wide: true, help: 'DOI를 넣고 "불러오기"를 누르면 나머지가 자동으로 채워집니다. DOI가 없는 학회 발표는 아래를 직접 적으세요.' },
@@ -686,21 +692,30 @@
       { name: 'year', label: '연도', type: 'number', required: true },
       { name: 'title', label: '제목', required: true, wide: true },
       { name: 'authors', label: '저자', placeholder: '홍길동, 김철수', wide: true },
-      { name: 'venue', label: '학술지 / 학회명', wide: true },
+      { name: 'venue', label: '학술지명 / 학회명', wide: true, placeholder: '예: 한국운동역학회 추계학술대회 / ISB 2027' },
+      { name: 'presentation', label: '발표 형식', type: 'select', options: ['구두', '포스터', '초청', '기타'], empty: '선택', confOnly: true },
+      { name: 'event_date', label: '발표일', type: 'date', confOnly: true },
+      { name: 'location', label: '장소 (선택)', placeholder: '예: 서울, 대한민국', wide: true, confOnly: true },
       { name: 'url', label: '링크 (선택)', placeholder: 'https://', wide: true },
       { name: 'member_ids', label: '연구실 저자', type: 'members', options: current, wide: true },
     ];
     const vals = pub ? Object.assign({}, pub, { pub_type: pub.pub_type === 'conference' ? '학회 발표' : '저널 논문' })
-      : { pub_type: '저널 논문', member_ids: Auth.member ? [Auth.member.id] : [] };
+      : Object.assign({ pub_type: '저널 논문', member_ids: Auth.member ? [Auth.member.id] : [] }, preset || {});
     const danger = pub ? {
       label: '삭제', confirm: '이 논문을 삭제할까요?',
       action: async () => { const r = await sb.from('publications').delete().eq('id', pub.id); if (r.error) throw r.error; toast('삭제했습니다.'); after(); },
     } : null;
-    openModal(pub ? '논문 수정' : '논문 등록', formHTML(fields, vals), async (form) => {
+    const isConfPreset = vals.pub_type === '학회 발표';
+    openModal(pub ? (isConfPreset ? '학회 발표 수정' : '논문 수정') : (isConfPreset ? '학회 발표 등록' : '논문 등록'), formHTML(fields, vals), async (form) => {
       const v = readForm(form, fields);
+      if (v.pub_type === '학회 발표' && v.event_date && !v.year) v.year = v.event_date.slice(0, 4);
+      if (v.pub_type === '학회 발표' && v.event_date) v.year = v.event_date.slice(0, 4);
       if (v.url && !safeUrl(v.url)) throw new Error('링크는 http:// 또는 https:// 로 시작해야 합니다.');
       const row = { doi: v.doi, title: v.title, authors: v.authors, venue: v.venue, year: v.year ? parseInt(v.year, 10) : null, url: v.url, member_ids: v.member_ids,
         pub_type: v.pub_type === '학회 발표' ? 'conference' : 'journal' };
+      if (row.pub_type === 'conference') {
+        row.presentation = v.presentation || ''; row.event_date = v.event_date || null; row.location = v.location || '';
+      } else { row.presentation = ''; row.event_date = null; row.location = ''; }
       if (Auth.admin()) row.hidden = !!(form.elements.hidden && form.elements.hidden.checked);
       const res = pub ? await sb.from('publications').update(row).eq('id', pub.id).select().maybeSingle()
         : await sb.from('publications').insert(row).select().maybeSingle();
@@ -710,6 +725,15 @@
     }, {
       danger,
       onOpen(form) {
+        const sync = () => {
+          const conf = form.elements.pub_type.value === '학회 발표';
+          $$('.conf-only', form).forEach((f) => { f.hidden = !conf; });
+          form.elements.year.closest('.field').hidden = conf;
+          form.elements.year.required = !conf;
+          form.elements.event_date.required = conf;
+          form.elements.doi.closest('.field').querySelector('label').firstChild.textContent = conf ? 'DOI (있으면)' : 'DOI';
+        };
+        form.elements.pub_type.addEventListener('change', sync); sync();
         const doiField = form.elements.doi.closest('.field');
         const btn = document.createElement('button');
         btn.type = 'button'; btn.className = 'btn btn-ghost btn-sm'; btn.textContent = '불러오기';
@@ -751,7 +775,7 @@
       return years.map((y) => `<section class="pub-year"><h2 class="year-title">${esc(y)}</h2><ol class="pub-list">${list.filter((p) => (p.year || '연도 미상') === y).map((p) => pubItem(p, mm)).join('')}</ol></section>`).join('');
     };
     root.innerHTML = notConfiguredNote() + `<div class="page-head"><h1>논문</h1><div class="page-actions">` +
-      (Auth.approved() ? `<button class="btn btn-primary" data-add-pub>논문 등록</button>` : '') + `</div></div>
+      (Auth.approved() ? `<button class="btn btn-ghost" data-add-conf>학회 발표 등록</button><button class="btn btn-primary" data-add-pub>논문 등록</button>` : '') + `</div></div>
       ${focus ? `<p class="notice">${esc(focus.name)}의 논문만 보는 중입니다. <a href="${link('/publications/')}">연구실 전체 보기 →</a></p>` : ''}
       <div class="tabs pub-tabs">
         <button class="tab${tab === 'journal' ? ' active' : ''}" data-tab="journal">저널 논문 <span class="tab-count">${groups.journal.length}</span></button>
@@ -767,6 +791,8 @@
     const reload = () => pages.publications();
     const add = $('[data-add-pub]', root);
     if (add) add.addEventListener('click', () => pubModal(null, members, reload));
+    const addConf = $('[data-add-conf]', root);
+    if (addConf) addConf.addEventListener('click', () => pubModal(null, members, () => { const u = new URL(location.href); u.searchParams.set('type', 'conference'); history.replaceState(null, '', u); reload(); }, { pub_type: '학회 발표' }));
     $$('[data-edit-pub]', root).forEach((b) => b.addEventListener('click', () => pubModal(pubs.find((p) => p.id === b.dataset.editPub), members, reload)));
   };
 
@@ -1040,11 +1066,11 @@
         <div class="form-error" hidden></div>
         <div class="form-actions wide"><span class="spacer"></span><button class="btn btn-primary" type="submit">저장</button></div>
       </form>
-      <section class="section"><div class="section-head"><h2 class="section-title">내 논문</h2><a class="more" href="${link('/publications/')}">논문 등록 →</a></div>
+      <section class="section"><div class="section-head"><h2 class="section-title">내 논문 · 학회 발표</h2><div class="page-actions"><button class="btn btn-sm btn-ghost" data-my-conf>학회 발표 등록</button><button class="btn btn-sm btn-primary" data-my-pub>논문 등록</button></div></div>
         ${myPubs.length ? `<ol class="pub-list">${myPubs.map((p) => pubItem(p, mm)).join('')}</ol>` : emptyBox('아직 연결된 논문이 없습니다. ORCID를 등록하거나 논문 페이지에서 직접 등록하세요.')}
       </section>
       <section class="section"><h2 class="section-title">바로가기</h2>
-        <div class="quick-links"><a class="card quick" href="${link('/news/')}">📰 소식 올리기 (논문 게재·수상·학회)</a><a class="card quick" href="${link('/equipment/')}">🔧 장비 등록·상태 변경</a><a class="card quick" href="${link('/publications/')}">📄 논문 등록</a></div>
+        <div class="quick-links"><a class="card quick" href="${link('/news/')}">📰 소식 올리기 (논문 게재·수상·학회)</a><a class="card quick" href="${link('/equipment/')}">🔧 장비 등록·상태 변경</a><a class="card quick" href="${link('/publications/')}?type=conference">🎤 학회 발표 보기</a></div>
       </section>
       <section class="section"><h2 class="section-title">계정 · 비밀번호 변경</h2>
         ${Auth.account.must_change_password ? '<p class="notice">임시 비밀번호로 로그인했습니다. 지금 새 비밀번호를 정해 주세요.</p>' : ''}
@@ -1078,6 +1104,8 @@
       const pf = $('#pw-form'); pf.scrollIntoView({ block: 'center' }); pf.password.focus();
     }
     $$('[data-edit-pub]', root).forEach((b) => b.addEventListener('click', () => pubModal(pubs.find((p) => p.id === b.dataset.editPub), members, () => pages.my())));
+    $('[data-my-pub]', root).addEventListener('click', () => pubModal(null, members, () => pages.my()));
+    $('[data-my-conf]', root).addEventListener('click', () => pubModal(null, members, () => pages.my(), { pub_type: '학회 발표' }));
   };
 
   // 관리자 -----------------------------------------------------------

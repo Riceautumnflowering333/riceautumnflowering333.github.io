@@ -317,3 +317,18 @@ body.modal-open { overflow: hidden; }
 .news-video { width: 100%; max-height: 520px; border-radius: 10px; margin-top: 12px; background: #000; }
 .yt-wrap { position: relative; padding-top: 56.25%; margin-top: 12px; border-radius: 10px; overflow: hidden; background: #000; }
 .yt-wrap iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.card-actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 8px; }
+/* 교수 카드: 가로로 넓게, 관련 논문을 오른쪽에 */
+.grid-pi { grid-template-columns: 1fr; }
+.member-wide { padding: 22px; gap: 22px; }
+.member-wide .member-photo { flex-basis: 128px; }
+.member-wide .member-photo img { width: 128px; height: 128px; }
+.member-wide .member-body { flex: 1; display: grid; grid-template-columns: minmax(220px, 1fr) 2fr; gap: 28px; }
+.member-wide h3 { font-size: 1.25rem; }
+.member-wide .member-pubs { margin-top: 0; padding-top: 0; border-top: 0; padding-left: 24px; border-left: 1px solid var(--line); font-size: .88rem; }
+.member-wide .member-pubs li { margin: 5px 0; }
+@media (max-width: 760px) {
+  .member-wide { flex-direction: column; }
+  .member-wide .member-body { grid-template-columns: 1fr; gap: 12px; }
+  .member-wide .member-pubs { padding-left: 0; border-left: 0; padding-top: 10px; border-top: 1px dashed var(--line); }
+}
