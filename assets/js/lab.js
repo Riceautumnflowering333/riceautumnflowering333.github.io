@@ -640,7 +640,7 @@
     const flush = () => { if (list) { out.push(`<ul>${list.join('')}</ul>`); list = null; } };
     // 빈 줄 = 문단 나눔, 한 줄 바꿈 = 같은 문단 안에서 줄바꿈
     let para = null;
-    const flushP = () => { if (para) { out.push(`<p>${para.join('<br>')}</p>`); para = null; } };
+    const flushP = () => { if (para) { out.push(`<p>${para.join(' <br>')}</p>`); para = null; } };
     String(src || '').replace(/\r/g, '').split(/\n{2,}/).forEach((block) => {
       block.split('\n').forEach((line) => {
         const t = line.trim();
