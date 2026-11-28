@@ -366,3 +366,20 @@ body.modal-open { overflow: hidden; }
   background-position: calc(100% - 18px) 52%, calc(100% - 13px) 52%; background-size: 5px 5px; background-repeat: no-repeat;
 }
 .field input:not([type=checkbox]):not([type=file]) { min-height: 42px; }
+/* 소식: 제목만 보이는 게시판, 누르면 펼쳐짐 */
+.news-board { border-top: 2px solid var(--ink); margin-top: 12px; }
+details.news-item { border-bottom: 1px solid var(--line); padding: 0; margin: 0; background: none; border-radius: 0; }
+details.news-item.pinned { background: var(--accent-soft); border-color: var(--line); }
+details.news-item > summary { list-style: none; display: flex; align-items: center; gap: 10px; padding: 14px 6px; cursor: pointer; }
+details.news-item > summary::-webkit-details-marker { display: none; }
+details.news-item > summary:hover .news-title { color: var(--accent); }
+details.news-item[data-empty] > summary { cursor: default; }
+.news-title { flex: 1; min-width: 0; font-weight: 600; }
+.news-ico { font-size: .8rem; opacity: .6; }
+.news-date { font-size: .85rem; white-space: nowrap; }
+.news-body { padding: 4px 6px 20px; }
+.news-tools { text-align: right; margin-bottom: 4px; }
+@media (max-width: 640px) {
+  details.news-item > summary { flex-wrap: wrap; gap: 6px 8px; }
+  .news-title { flex-basis: 100%; order: 3; }
+}

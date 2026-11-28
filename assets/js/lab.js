@@ -899,9 +899,9 @@
     const groups = Object.fromEntries(Object.keys(PUB_TYPES).map((k) => [k, []]));
     pubs.forEach((p) => groups[typeOf(p)].push(p));
     let tab = PUB_TYPES[q.get('type')] ? q.get('type') : 'journal';
-    if (!groups[tab].length) tab = Object.keys(groups).find((k) => groups[k].length) || tab;
-    const byYear = (list) => {
-      if (!list.length) return emptyBox('아직 등록된 항목이 없습니다.');
+    if (!groups[tab].length && !q.get('type')) tab = Object.keys(groups).find((k) => groups[k].length) || tab;
+    const byYear = (list, k) => {
+      if (!list.length) return emptyBox(k === 'thesis' ? '아직 등록된 학위논문이 없습니다. 구성원은 로그인 후 "+ 등록"에서 종류를 Thesis로 골라 등록할 수 있고, ORCID에 올린 학위논문은 매주 자동으로 들어옵니다.' : '아직 등록된 항목이 없습니다.');
       const years = [];
       list.forEach((p) => { const y = p.year || '연도 미상'; if (!years.includes(y)) years.push(y); });
       return years.map((y) => `<section class="pub-year"><h2 class="year-title">${esc(y)}</h2><ol class="pub-list">${list.filter((p) => (p.year || '연도 미상') === y).map((p) => pubItem(p, mm)).join('')}</ol></section>`).join('');
@@ -910,9 +910,9 @@
       (Auth.approved() ? `<button class="btn btn-primary" data-add-pub>+ 등록</button>` : '') + `</div></div>
       ${focus ? `<p class="notice">${esc(focus.name)}의 논문만 보는 중입니다. <a href="${link('/publications/')}">연구실 전체 보기 →</a></p>` : ''}
       <div class="tabs pub-tabs">
-        ${Object.keys(PUB_TYPES).filter((k) => groups[k].length || k === tab).map((k) => `<button class="tab${tab === k ? ' active' : ''}" data-tab="${k}">${TAB_LABEL[k]} <span class="tab-count">${groups[k].length}</span></button>`).join('')}
+        ${Object.keys(PUB_TYPES).filter((k) => k !== 'patent' || groups[k].length || k === tab).map((k) => `<button class="tab${tab === k ? ' active' : ''}" data-tab="${k}">${TAB_LABEL[k]} <span class="tab-count">${groups[k].length}</span></button>`).join('')}
       </div>
-      ${Object.keys(PUB_TYPES).map((k) => `<div data-pane="${k}"${tab === k ? '' : ' hidden'}>${byYear(groups[k])}</div>`).join('')}`;
+      ${Object.keys(PUB_TYPES).map((k) => `<div data-pane="${k}"${tab === k ? '' : ' hidden'}>${byYear(groups[k], k)}</div>`).join('')}`;
     $$('.pub-tabs .tab', root).forEach((b) => b.addEventListener('click', () => {
       $$('.pub-tabs .tab', root).forEach((x) => x.classList.toggle('active', x === b));
       $$('[data-pane]', root).forEach((pn) => { pn.hidden = pn.dataset.pane !== b.dataset.tab; });
@@ -941,21 +941,32 @@
       <p class="hint">논문 게재, 수상, 학회 발표, 연구실 행사와 공지(연구생 모집 등)를 전합니다.</p>`;
     if (cats.length > 1) html += `<div class="filter-bar" id="news-filter"><button class="chip active" data-cat="">전체</button>${cats.map((c) => `<button class="chip" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}</div>`;
     if (!items.length) html += emptyBox('아직 소식이 없습니다.');
+    html += '<div class="news-board">';
     items.forEach((g) => {
       const mine = Auth.admin() || (Auth.approved() && g.created_by === Auth.uid());
       const imgs = (g.images || []).map(imgUrl).filter(Boolean);
-      html += `<article class="news-item card${g.pinned ? ' pinned' : ''}" id="g-${esc(g.id)}" data-cat="${esc(g.category || '행사')}">
-        <div class="news-meta">${g.pinned ? '<span class="badge pin">고정</span>' : ''}<span class="badge cat-${esc(g.category || '행사')}">${esc(g.category || '행사')}</span><span class="muted">${esc(g.date)}</span>
-          ${mine ? `<span class="spacer"></span><button class="link-btn" data-edit-news="${esc(g.id)}">수정</button>` : ''}</div>
-        <h2>${esc(g.title)}</h2>
+      const hasVideo = (g.videos || []).length || (g.youtube || []).length;
+      const hasBody = g.description || imgs.length || hasVideo || mine;
+      html += `<details class="news-item${g.pinned ? ' pinned' : ''}" id="g-${esc(g.id)}" data-cat="${esc(g.category || '행사')}"${hasBody ? '' : ' data-empty'}>
+        <summary>${g.pinned ? '<span class="badge pin">고정</span>' : ''}<span class="badge cat-${esc(g.category || '행사')}">${esc(g.category || '행사')}</span>
+          <span class="news-title">${esc(g.title)}${imgs.length ? ' <span class="news-ico" title="사진">📷</span>' : ''}${hasVideo ? ' <span class="news-ico" title="영상">▶</span>' : ''}</span>
+          <span class="news-date muted">${esc(g.date)}</span></summary>
+        <div class="news-body">
+        ${mine ? `<div class="news-tools"><button class="link-btn" data-edit-news="${esc(g.id)}">수정</button></div>` : ''}
         ${g.description ? `<div class="prose-inline">${richText(g.description)}</div>` : ''}
         ${imgs.length ? `<div class="gallery-grid">${imgs.map((src) => `<a href="${esc(src)}" target="_blank" rel="noopener"><img src="${esc(src)}" alt="${esc(g.title)}" loading="lazy"></a>`).join('')}</div>` : ''}
         ${(g.videos || []).map(imgUrl).filter(Boolean).map((src) => `<video class="news-video" src="${esc(src)}" controls preload="metadata" playsinline></video>`).join('')}
-        ${(g.youtube || []).filter(youtubeId).map((u) => `<div class="yt-wrap"><iframe src="https://www.youtube-nocookie.com/embed/${esc(youtubeId(u))}${youtubeStart(u) ? '?start=' + youtubeStart(u) : ''}" title="YouTube" loading="lazy" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen></iframe></div>`).join('')}
-      </article>`;
+        ${(g.youtube || []).filter(youtubeId).map((u) => `<div class="yt-wrap"><iframe data-src="https://www.youtube-nocookie.com/embed/${esc(youtubeId(u))}${youtubeStart(u) ? '?start=' + youtubeStart(u) : ''}" title="YouTube" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen></iframe></div>`).join('')}
+        </div>
+      </details>`;
     });
+    html += '</div>';
     root.innerHTML = html;
-    if (location.hash) { const t = document.getElementById(location.hash.slice(1)); if (t) t.scrollIntoView(); }
+    $$('details.news-item', root).forEach((d) => d.addEventListener('toggle', () => {
+      if (d.open) $$('iframe[data-src]', d).forEach((f) => { if (!f.src) f.src = f.dataset.src; });
+      else $$('video', d).forEach((v) => v.pause());
+    }));
+    if (location.hash) { const t = document.getElementById(location.hash.slice(1)); if (t && t.tagName === 'DETAILS') { t.open = true; t.scrollIntoView(); } }
     $$('#news-filter .chip', root).forEach((c) => c.addEventListener('click', () => {
       $$('#news-filter .chip', root).forEach((x) => x.classList.toggle('active', x === c));
       $$('.news-item', root).forEach((a) => { a.style.display = !c.dataset.cat || a.dataset.cat === c.dataset.cat ? '' : 'none'; });
